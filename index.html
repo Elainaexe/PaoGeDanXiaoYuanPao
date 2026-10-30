@@ -1,0 +1,3611 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#071019">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DickOnTop">
+<meta name="format-detection" content="telephone=no">
+<title>DickOnTop · 运动助手网页版</title>
+<link rel="manifest" href="manifest.webmanifest?v=22">
+<link rel="icon" href="favicon.ico?v=22" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192-v22.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v22.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<style>
+  :root {
+    --bg: #050b0e;
+    --card: rgba(255, 255, 255, 0.045);
+    --line: rgba(57, 255, 136, 0.14);
+    --neon: #39ff88;
+    --cyan: #00d4ff;
+    --text: #eafff3;
+    --muted: rgba(214, 240, 224, 0.62);
+    --danger: #ff5c7a;
+    --warn: #ffc857;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(900px 500px at 50% -10%, rgba(57, 255, 136, 0.13), transparent 60%),
+      radial-gradient(700px 400px at 100% 100%, rgba(0, 212, 255, 0.08), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    min-height: 100vh;
+  }
+  .app { max-width: 560px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 14px calc(38px + env(safe-area-inset-bottom)); }
+  .hidden { display: none !important; }
+
+  header.top {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 6px 2px 14px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .brand img { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 0 18px rgba(57,255,136,0.28); }
+  .brand b { font-size: 18px; letter-spacing: 0.4px; }
+  .brand span { display: block; font-size: 10px; color: var(--muted); letter-spacing: 0.6px; margin-top: -2px; }
+  .user-chip {
+    font-size: 12px; color: var(--muted); text-align: right; max-width: 47%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .user-chip b { color: var(--text); font-weight: 600; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 13px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-weight: 700; font-size: 15px; }
+  .card-head .tag { font-size: 11px; font-weight: 500; color: var(--neon); border: 1px solid rgba(57,255,136,0.3); background: rgba(57,255,136,0.08); padding: 3px 8px; border-radius: 999px; }
+
+  .hero { position: relative; overflow: hidden; border-color: rgba(57,255,136,0.26); }
+  .hero::after {
+    content: ""; position: absolute; inset: -40% -20% auto auto; width: 240px; height: 240px;
+    background: radial-gradient(circle, rgba(57,255,136,0.18), transparent 65%); pointer-events: none;
+  }
+  .watermark {
+    position: absolute; top: 12px; right: 12px; transform: rotate(7deg);
+    font-size: 22px; font-weight: 900; letter-spacing: 0.6px; color: rgba(57,255,136,0.17);
+    pointer-events: none; user-select: none; white-space: nowrap;
+  }
+  .hero-label { font-size: 12px; color: var(--muted); letter-spacing: 0.4px; }
+  .hero-big { font-size: 42px; font-weight: 800; line-height: 1.1; margin: 2px 0 4px; letter-spacing: -0.5px; }
+  .hero-big small { font-size: 16px; font-weight: 600; color: var(--muted); margin-left: 5px; }
+  .bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 12px 0 8px; }
+  .bar i { display: block; height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg, var(--neon), var(--cyan)); box-shadow: 0 0 12px rgba(57,255,136,0.5); transition: width 0.35s ease; }
+  .hero-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); }
+  .hero-stats b { color: var(--text); font-weight: 600; }
+
+  label.field { display: block; margin-bottom: 12px; }
+  label.field > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.2px; }
+  input, select {
+    width: 100%; border: 1px solid rgba(255,255,255,0.12); background: #08151b; color: var(--text);
+    border-radius: 12px; padding: 12px 13px; font-size: 16px; font-family: inherit; outline: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  input:focus, select:focus { border-color: rgba(57,255,136,0.6); box-shadow: 0 0 0 3px rgba(57,255,136,0.12); }
+  input::placeholder { color: rgba(214,240,224,0.3); }
+  select { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 34px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .quick { display: flex; flex-wrap: wrap; gap: 7px; margin: -2px 0 14px; }
+  .quick button {
+    border: 1px solid rgba(57,255,136,0.22); background: rgba(57,255,136,0.06); color: var(--neon);
+    border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  .quick button:active { background: rgba(57,255,136,0.16); }
+
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.65; }
+  .hint .line { margin-top: 4px; }
+  .hint .warn { color: var(--warn); }
+  .hint .err { color: var(--danger); }
+  .hint .ok { color: var(--neon); }
+
+  button.primary {
+    width: 100%; border: 0; border-radius: 13px; padding: 14px 16px;
+    background: linear-gradient(120deg, var(--neon), #00e0a0 55%, var(--cyan));
+    color: #04130c; font-size: 16px; font-weight: 800; letter-spacing: 0.3px;
+    font-family: inherit; cursor: pointer; box-shadow: 0 8px 26px rgba(57,255,136,0.18);
+    transition: transform 0.12s ease, opacity 0.12s ease;
+  }
+  button.primary:active { transform: scale(0.985); }
+  button.primary:disabled { opacity: 0.55; cursor: wait; }
+  button.ghost, button.small {
+    border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: var(--text);
+    border-radius: 11px; padding: 9px 12px; font-size: 13px; font-family: inherit; cursor: pointer;
+  }
+  button.small { padding: 7px 10px; font-size: 12px; }
+  button.ghost:active, button.small:active { background: rgba(255,255,255,0.1); }
+  button.link { border: 0; background: none; color: var(--muted); font-size: 12px; font-family: inherit; text-decoration: underline; cursor: pointer; padding: 4px; }
+  button.link.danger { color: var(--danger); }
+
+  .track-box { border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; overflow: hidden; margin: 2px 0 12px; background: #08131a; }
+  #mapCanvas { display: block; width: 100%; height: 150px; }
+  .track-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-top: 1px solid rgba(255,255,255,0.07); }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .check input { width: 16px; height: 16px; accent-color: var(--neon); padding: 0; }
+  .mode-row { display: flex; flex-wrap: wrap; gap: 14px; padding: 10px 12px; border-top: 1px solid rgba(255,255,255,0.07); }
+  .mode-row .check { color: var(--text, #e8f3ec); }
+  .mode-row .check.disabled { opacity: 0.4; }
+  .track-note { padding: 0 10px 10px; font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+  .rec { display: grid; grid-template-columns: 74px 1fr auto; gap: 8px; align-items: baseline; padding: 9px 0; border-top: 1px solid rgba(255,255,255,0.06); font-size: 12px; }
+  .rec:first-child { border-top: 0; }
+  .rec b { font-size: 16px; color: var(--text); }
+  .rec .muted { color: var(--muted); }
+  .rec.today b { color: var(--neon); }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+
+  .banner { border: 1px solid rgba(255,200,87,0.35); background: rgba(255,200,87,0.08); color: #ffe1a3; font-size: 12px; padding: 10px 12px; border-radius: 12px; margin-bottom: 12px; }
+
+  .daylock {
+    display: flex; flex-direction: column; gap: 3px;
+    border: 1px solid rgba(255,92,122,0.55);
+    background: linear-gradient(135deg, rgba(255,92,122,0.20), rgba(255,146,70,0.10));
+    color: #ffd9e1; padding: 12px 14px; border-radius: 14px; margin-bottom: 13px;
+    font-size: 12px; line-height: 1.55;
+  }
+  .daylock b { color: #ff8fa5; font-size: 14px; }
+  .daylock span { color: rgba(255,225,232,0.82); }
+  button.primary.locked {
+    background: linear-gradient(120deg, #4b5155, #3a4044);
+    color: rgba(255,255,255,0.78); box-shadow: none; cursor: not-allowed; opacity: 0.92;
+  }
+
+  .login-wrap { padding-top: 16px; }
+  .login-logo { text-align: center; margin: 10px 0 6px; }
+  .login-logo img { width: 92px; height: 92px; border-radius: 24px; box-shadow: 0 0 44px rgba(57,255,136,0.3); }
+  .login-title { text-align: center; font-size: 28px; font-weight: 900; letter-spacing: 0.5px; margin: 12px 0 2px; }
+  .login-sub { text-align: center; color: var(--muted); font-size: 12px; margin-bottom: 22px; letter-spacing: 0.4px; }
+  .msg { font-size: 12px; line-height: 1.6; margin-top: 10px; min-height: 18px; color: var(--muted); }
+  .msg.error { color: var(--danger); }
+  .msg.ok { color: var(--neon); }
+  .tiny { font-size: 11px; color: rgba(214,240,224,0.42); line-height: 1.6; }
+
+  details.help summary { cursor: pointer; font-weight: 700; font-size: 14px; outline: none; }
+  details.help ol { margin: 10px 0 0 18px; padding: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+  details.help li { margin-bottom: 2px; }
+
+  footer { text-align: center; color: rgba(214,240,224,0.35); font-size: 11px; margin-top: 10px; }
+  footer .line { margin-bottom: 8px; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
+    background: rgba(7, 24, 16, 0.96); border: 1px solid rgba(57,255,136,0.4); color: var(--text);
+    padding: 10px 16px; border-radius: 999px; font-size: 13px; opacity: 0; pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease; z-index: 130; max-width: 86vw; text-align: center;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.5);
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(2, 8, 6, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center; padding: 22px; z-index: 200;
+  }
+  .modal-card {
+    width: 100%; max-width: 430px; background: #0a1a14; border: 1px solid rgba(57,255,136,0.28);
+    border-radius: 20px; padding: 20px; box-shadow: 0 24px 80px rgba(0,0,0,0.6);
+    max-height: 82vh; overflow: auto;
+  }
+  .modal-card h3 { margin: 0 0 12px; font-size: 18px; line-height: 1.4; }
+  .modal-body p { margin: 0 0 8px; font-size: 13px; color: var(--muted); line-height: 1.65; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+  .modal-actions button { flex: 1; }
+
+  input[readonly] { color: var(--neon); border-color: rgba(57,255,136,0.35); background: rgba(57,255,136,0.06); }
+
+  .run-card { border-color: rgba(0,212,255,0.26); }
+  .run-card .run-tip { font-size: 12px; color: var(--muted); line-height: 1.65; margin-bottom: 12px; }
+  .run-card .run-actions { display: flex; gap: 8px; align-items: center; }
+  .run-card .run-actions .primary { flex: 1; }
+  .plan-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .plan-line b { color: var(--neon); font-weight: 700; }
+
+  .route-view {
+    position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column;
+    background: #050b0e; padding-top: env(safe-area-inset-top);
+  }
+  .route-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .route-head b { font-size: 16px; }
+  .route-head span { font-size: 11px; color: var(--muted); margin-left: 8px; }
+  .route-map-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
+  #routeMap { flex: 1; min-width: 0; min-height: 0; background: #0a1a14; z-index: 0; touch-action: none; }
+  #routePen {
+    position: absolute; right: 10px; bottom: 12px; z-index: 900;
+    padding: 8px 12px; border-radius: 999px; font-size: 12px; color: #d6f0e0;
+    background: rgba(5,11,14,0.82); border: 1px solid rgba(214,240,224,0.35);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.45);
+  }
+  #routePen.on { color: #06110c; background: var(--neon); border-color: var(--neon); font-weight: 700; }
+  .route-snap {
+    position: absolute; right: 10px; top: 10px; z-index: 900;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: 999px; font-size: 11px; color: #d6f0e0;
+    background: rgba(5,11,14,0.82); border: 1px solid rgba(214,240,224,0.35);
+  }
+  .route-snap input { width: 14px; height: 14px; accent-color: var(--neon); padding: 0; }
+  .route-panel {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(255,255,255,0.08); background: #08131a;
+  }
+  .route-stats { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .route-stats b { color: var(--text); font-size: 15px; }
+  .route-stats .ok b { color: var(--neon); }
+  .route-stats .bad b { color: var(--danger); }
+  #routeHint { font-size: 11px; color: var(--muted); line-height: 1.55; min-height: 30px; }
+  #routeHint .warn { color: var(--warn); }
+  #routeHint .err { color: var(--danger); }
+  #routeHint .ok { color: var(--neon); }
+  .route-actions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+  .route-actions button { font-size: 12px; padding: 10px 4px; }
+  .route-actions .primary { width: 100%; }
+
+  .leaflet-container { font-family: inherit; font-size: 12px; background: #0a1a14; }
+  .leaflet-control-attribution { background: rgba(5,11,14,0.75) !important; color: rgba(214,240,224,0.62) !important; }
+  .leaflet-control-attribution a { color: rgba(214,240,224,0.8) !important; }
+  .cp-icon { background: transparent; border: 0; }
+  .cp-icon b {
+    display: flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: #ff5c7a; color: #fff; font-size: 12px; font-weight: 800;
+    border: 2px solid rgba(255,255,255,0.9); box-shadow: 0 2px 8px rgba(0,0,0,0.55);
+  }
+  .cp-icon.ok b { background: #1fbf65; }
+  .cp-icon.idle b { background: #6b7a72; }
+  .leaflet-interactive { cursor: crosshair; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon-192-v22.png" alt="DickOnTop">
+      <div><b>DickOnTop</b><span>Who is Dickman? Dick On Top</span></div>
+    </div>
+    <div class="user-chip" id="userChip"></div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <!-- 登录 -->
+  <section id="loginView" class="login-wrap">
+    <div class="login-logo"><img src="icons/icon-192-v22.png" alt="DickOnTop"></div>
+    <div class="login-title">DickOnTop</div>
+    <div class="login-sub">Who is Dickman? Dick On Top</div>
+
+    <div class="card">
+      <label class="field"><span>学号</span>
+        <input id="account" type="text" inputmode="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="请输入学号">
+      </label>
+      <label class="field"><span>密码</span>
+        <input id="password" type="password" autocomplete="current-password" placeholder="请输入密码">
+      </label>
+      <button id="btnLogin" class="primary" type="button">登录</button>
+      <div id="loginMsg" class="msg"></div>
+      <div style="text-align:center;margin-top:8px;">
+        <button id="btnTest" class="link" type="button">测试服务器连接</button>
+      </div>
+      <p class="tiny" style="margin-top:14px;">账号信息只保存在本机浏览器，不会发送到学校以外的服务器。请遵守学校体育规定，使用风险自负。</p>
+    </div>
+
+    <div class="card">
+      <details class="help" open>
+        <summary>使用前必读</summary>
+        <ol>
+          <li>使用学号和统一身份认证密码登录；</li>
+          <li>登录后自动读取本学期规则、今日已上传里程和剩余额度；</li>
+          <li>填写公里数、用时或配速，三者自动换算；</li>
+          <li>默认生成与填写里程等长的模拟轨迹，也可记录真实 GPS 轨迹；</li>
+          <li>每天只能上传 1 次（服务器硬性限制），成功一次后按钮锁定到明天；单次上限 6 公里；</li>
+          <li>上传时段 05:30–22:30，请在时段内操作；</li>
+          <li>网页版没有更新检测，可添加到 iPhone 主屏幕使用。</li>
+        </ol>
+      </details>
+    </div>
+  </section>
+
+  <!-- 主界面 -->
+  <section id="appView" class="hidden">
+
+    <div class="card hero">
+      <div class="watermark">DickOnTop</div>
+      <div class="hero-label" id="remainLabel">今日剩余额度</div>
+      <div class="hero-big" id="remainBig">--<small>km</small></div>
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="hero-stats">
+        <span>今日已上传 <b id="todayKm">0.00</b> km</span>
+        <span>本学期 <b id="termKm">--</b> km</span>
+        <span>已完成 <b id="runCnt">--</b> 次</span>
+      </div>
+    </div>
+
+    <div id="dayLock" class="daylock hidden">
+      <b>今日已上传 1 次，今天不能再传</b>
+      <span>服务器每天只能上传 1 次，上传按钮已锁定，明天自动恢复。</span>
+    </div>
+
+    <div class="card run-card">
+      <div class="card-head">
+        <span>开始跑步 · 路线规划</span>
+        <span class="tag">随机打卡点</span>
+      </div>
+      <div class="run-tip">
+        先向服务器获取本次随机打卡点，在山东理工大学地图上点选绘制路线。
+        路线必须经过所有打卡点，完成后的公里数按绘制长度自动填入。
+      </div>
+      <div class="run-actions">
+        <button id="btnStartRun" class="primary" type="button">开始跑步 · 获取打卡点</button>
+      </div>
+      <div id="planStatus" class="plan-line hidden"></div>
+      <button id="btnClearPlan" class="link hidden" type="button" style="margin-top:4px;">清除手绘路线，恢复模拟轨迹</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span>自定义上传</span>
+        <span class="tag" id="cfgTag">男生标准</span>
+      </div>
+
+      <label class="field"><span>公里数</span>
+        <input id="km" type="number" inputmode="decimal" step="0.01" min="0" max="20" placeholder="例如 6.00">
+      </label>
+      <div class="quick">
+        <button type="button" data-km="3">3 km</button>
+        <button type="button" data-km="4">4 km</button>
+        <button type="button" data-km="5">5 km</button>
+        <button type="button" data-km="6">6 km</button>
+        <button type="button" data-km="fill">填满额度</button>
+      </div>
+
+      <div class="row2">
+        <label class="field"><span>用时</span>
+          <input id="time" type="text" inputmode="text" placeholder="MM:SS 或 HH:MM:SS">
+        </label>
+        <label class="field"><span>配速 /公里</span>
+          <input id="pace" type="text" inputmode="text" placeholder="例如 5:30">
+        </label>
+      </div>
+
+      <label class="field"><span>结束时间（服务器时段内）</span>
+        <input id="endTime" type="datetime-local">
+      </label>
+
+      <label class="field"><span>校区</span>
+        <select id="campus">
+          <option value="1">西校区</option>
+          <option value="2">东校区</option>
+        </select>
+      </label>
+
+      <div class="track-box">
+        <canvas id="mapCanvas"></canvas>
+        <div class="track-bar">
+          <button id="btnGeo" class="small" type="button">使用当前定位</button>
+          <button id="btnRecord" class="small" type="button">记录真实轨迹</button>
+        </div>
+        <div class="mode-row">
+          <label class="check"><input type="radio" name="trackMode" value="sim" checked> 模拟轨迹</label>
+          <label class="check" id="modePlanWrap"><input type="radio" name="trackMode" value="plan"> 手绘路线</label>
+          <label class="check" id="modeRealWrap"><input type="radio" name="trackMode" value="real"> 真实轨迹</label>
+        </div>
+        <div class="track-note">
+          <div id="recordLive"></div>
+          <div id="trackStatus">将使用模拟轨迹</div>
+        </div>
+      </div>
+      <div style="text-align:center;margin:-4px 0 12px;">
+        <button id="btnFillRecorded" class="link" type="button" disabled>用刚记录的数据填入公里/用时</button>
+      </div>
+
+      <div id="hint" class="hint"></div>
+
+      <button id="btnUpload" class="primary" type="button" style="margin-top:14px;">上传本次</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span>最近记录</span>
+        <span class="tag" id="todayBadge" style="display:none;">今日已上传</span>
+      </div>
+      <div id="recordsList"><div class="empty">还没有跑步记录</div></div>
+    </div>
+
+    <div class="card">
+      <details class="help">
+        <summary>使用方法 / 常见问题</summary>
+        <ol>
+          <li>点“开始跑步 · 获取打卡点”，在校园地图上点选绘制路线，路线必须经过所有随机打卡点；</li>
+          <li>完成后公里数按绘制路线长度自动填入并锁定，想改公里数需先清除手绘路线；</li>
+          <li>公里数、用时、配速任意改一个，另外两个会自动换算；</li>
+          <li>“模拟轨迹”会根据填写的里程生成一条长度一致的环形路线，默认以所选校区为中心；</li>
+          <li>点“使用当前定位”可以把轨迹中心换成你当前的位置，并自动识别校区；</li>
+          <li>点“记录真实轨迹”会调用 GPS，结束后可勾选“使用真实轨迹”上传；</li>
+          <li>每天只能上传 1 次（服务器硬性限制），成功一次后按钮锁定到明天；单次上限 6 公里；</li>
+          <li>服务器上传时段 05:30–22:30，时段外会被拒绝；</li>
+          <li>如果提示“账号或密码错误”，请先在电脑端学校官网重置密码；</li>
+          <li>iPhone 用 Safari 打开本页，点分享 → 添加到主屏幕，即可像 App 一样使用。</li>
+        </ol>
+      </details>
+    </div>
+
+    <div class="card">
+      <details class="help">
+        <summary>连接与诊断（接口地址 / 签名策略 / 自检）</summary>
+        <div class="tiny" style="margin:8px 0 10px;">
+          当前：<b id="apiTag">官方直连</b> · 签名 <b id="signerTag">v1</b>
+        </div>
+        <label class="field"><span>接口地址</span>
+          <input id="apiBase" type="text" inputmode="url" spellcheck="false" autocapitalize="off" placeholder="https://sports2.sdut.edu.cn 或 /__proxy">
+        </label>
+        <label class="field"><span>降级代理（可留空）</span>
+          <input id="apiProxy" type="text" inputmode="url" spellcheck="false" autocapitalize="off" placeholder="/__proxy">
+        </label>
+        <label class="field"><span>签名算法</span>
+          <select id="signer">
+            <option value="auto">自动探测</option>
+            <option value="v1">v1 md5(salt + ymd + key)</option>
+            <option value="v2">v2 md5(ymd + salt + key)</option>
+            <option value="v3">v3 md5(salt + ymd + key) 大写</option>
+          </select>
+        </label>
+        <div class="row2" style="margin-top:10px;">
+          <button id="btnSaveApi" class="primary" type="button">保存并自检</button>
+          <button id="btnResetApi" class="ghost" type="button">恢复默认</button>
+        </div>
+        <div id="diagMsg" class="msg" style="margin-top:10px;"></div>
+        <div class="tiny" style="margin-top:8px;">
+          直连被浏览器拦（CORS）时，把接口地址改成 <code>/__proxy</code>：<br>
+          先用 <code>serve.bat</code> 本地打开本页，代理会转发到学校服务器。
+        </div>
+      </details>
+    </div>
+
+    <footer>
+      <div class="line">DickOnTop · 网页版无更新检测 · 仅用于个人学习</div>
+      <div class="line">总访问流量（APP + 网页）：<br>
+        <img src="https://hits.sh/github.com/SpringNever1337/WhoIsDickMan/hits.svg?style=flat-square&amp;label=%E6%80%BB%E8%AE%BF%E9%97%AE%E6%B5%81%E9%87%8F" alt="总访问流量" style="height:20px;vertical-align:middle;margin-top:6px;" loading="lazy" referrerpolicy="no-referrer">
+      </div>
+      <button id="btnLogout" class="link danger" type="button">退出登录 / 清除本机数据</button>
+    </footer>
+  </section>
+</div>
+
+<div id="toast"></div>
+
+<div id="modal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody" class="modal-body"></div>
+    <div class="modal-actions">
+      <button id="modalCancel" class="ghost hidden" type="button">取消</button>
+      <button id="modalOk" class="primary" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="routeView" class="route-view hidden">
+  <div class="route-head">
+    <div><b>路线规划</b><span id="routeCampus"></span></div>
+    <button id="routeClose" class="ghost" type="button">关闭</button>
+  </div>
+  <div class="route-map-wrap">
+    <div id="routeMap"></div>
+    <button id="routePen" class="on" type="button">画笔：开</button>
+    <label class="route-snap"><input id="routeSnap" type="checkbox" checked> 吸附道路</label>
+  </div>
+  <div class="route-panel">
+    <div class="route-stats">
+      <span id="routeCpStat">打卡点 <b>0/0</b></span>
+      <span id="routeDistStat">路线 <b>0.00</b> km</span>
+      <span id="routeTargetStat">目标 3.00–6.00 km</span>
+    </div>
+    <div id="routeHint">正在准备地图…</div>
+    <div class="route-actions">
+      <button id="routeUndo" class="ghost" type="button">撤销</button>
+      <button id="routeRedo" class="ghost" type="button">重做</button>
+      <button id="routeClear" class="ghost" type="button">清空</button>
+      <button id="routeAuto" class="ghost" type="button">自动经过</button>
+      <button id="routeDone" class="primary" type="button">完成</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/geo.js"></script>
+<script src="js/plan-edit.js"></script>
+<script src="js/plan-op.js"></script>
+<script src="js/api-policy.js"></script>
+<script src="js/mode.js"></script>
+<script src="js/road.js"></script>
+<script src="js/track.js"></script>
+<script>
+'use strict';
+
+/* ============================== 基础配置 ============================== */
+
+const APP_VERSION = '22';
+const DEFAULT_API_BASE = 'https://sports2.sdut.edu.cn';
+const DAILY_LIMIT = 6000; // 米，每日上限 6 公里
+const LS_USER = 'dickontop_user_v1';
+const LS_ACCOUNT = 'dickontop_account_v1';
+const LS_WELCOME = 'dickontop_welcome_session';
+const LS_DISCLAIMER = 'dickontop_disclaimer_session';
+const LS_UPLOADED = 'dickontop_uploaded_date_v1';
+const LS_PLAN = 'dickontop_plan_v1';
+const LS_API_BASE = 'dickontop_api_base_v1';
+const LS_API_PROXY = 'dickontop_api_proxy_v1';
+const LS_SIGNER = 'dickontop_signer_v1';
+const CHECKPOINT_RADIUS = 20; // 米，与 App 的随机点判定半径一致
+const TRACK_MODE_LABEL = { sim: '模拟轨迹', plan: '手绘路线', real: '真实轨迹' };
+/* 接口路径表：学校一旦改路径，只改这一张表，不用翻遍全文件 */
+const EP = {
+  login: '/api/user/login',
+  semester: '/api/semester/getCurrSemester',
+  nearestCampus: '/api/semester/getNearestCampus',
+  queryPoint: '/api/semester/queryPoint',
+  runList: '/api/run/queryRunList',
+  termKm: '/api/run/getRunLengthKm',
+  runCnt: '/api/run/getRunCnt',
+  checkRunAllow: '/api/run/checkRunAllow',
+  addRunInfo: '/api/run/addRunInfo'
+};
+
+/* 只有“读”类接口允许网络重试；addRunInfo 一旦重试就可能重复提交，永远只发一次 */
+const RETRYABLE = new Set([
+  EP.semester, EP.nearestCampus, EP.queryPoint, EP.runList,
+  EP.termKm, EP.runCnt, EP.checkRunAllow
+]);
+
+/* 签名算法注册表：学校换算法时加一条即可，auto 模式会依次探测并记住能用的那个 */
+const SIGNERS = {
+  v1: {
+    id: 'v1',
+    label: 'md5(salt + ymd + key)',
+    sign: function (salt, d) { return md5(salt + ymd(d) + 'duDusDut').toLowerCase(); }
+  },
+  v2: {
+    id: 'v2',
+    label: 'md5(ymd + salt + key)',
+    sign: function (salt, d) { return md5(ymd(d) + salt + 'duDusDut').toLowerCase(); }
+  },
+  v3: {
+    id: 'v3',
+    label: 'md5(salt + ymd + key, 大写)',
+    sign: function (salt, d) { return md5(salt + ymd(d) + 'duDusDut').toUpperCase(); }
+  }
+};
+const SIGNER_ORDER = ['v1', 'v2', 'v3'];
+const API_TIMEOUT_MS = 15000;
+const API_RETRY_MAX = 2;
+
+const CAMPUS = {
+  1: { name: '西校区', lat: 36.80950, lng: 117.99700 },
+  2: { name: '东校区', lat: 36.80950, lng: 118.04100 }
+};
+
+// 地图元数据兜底：直接双击 index.html（file://）时 fetch 会被浏览器拦截，
+// 内置一份与 map/map.json 相同的数据，保证离线底图仍然能加载。
+const MAP_META_FALLBACK = {
+  attribution: '© 高德地图',
+  campuses: {
+    '1': {
+      name: '西校区', image: 'west.jpg', width: 2304, height: 3584,
+      north: 36.82687474287728, south: 36.7960895187315,
+      west: 117.98492431640625, east: 118.0096435546875,
+      centerLat: 36.8095, centerLng: 117.997
+    },
+    '2': {
+      name: '东校区', image: 'east.jpg', width: 2304, height: 3584,
+      north: 36.82687474287728, south: 36.7960895187315,
+      west: 118.02886962890625, east: 118.0535888671875,
+      centerLat: 36.8095, centerLng: 118.041
+    }
+  }
+};
+
+const state = {
+  user: null,
+  cfg: null,
+  api: {
+    base: '',            // 主接口地址（官方或自建代理）
+    proxy: '',           // 可选降级代理，主地址网络失败时自动尝试
+    signer: 'v1',        // 当前可用签名策略
+    signerLocked: false, // 用户手动指定后不再自动探测
+    lastError: null,
+    health: null         // { ok, ms, at, msg }
+  },
+  trackMeta: null,       // 当前模拟轨迹的真实里程与自检结果
+  records: [],
+  termKm: null,
+  runCnt: null,
+  formReady: false,
+  geoCenter: null,
+  campusName: '',
+  recorded: null,          // { points, distance, duration }
+  recording: false,
+  watchId: null,
+  recordStart: 0,
+  recordDistance: 0,
+  recordPoints: [],
+  trackMode: 'sim',         // sim | plan | real —— 三种轨迹模式互斥，预览/提示/上传都读它
+  simKm: 0,                 // 切到 plan 前用户填的公里数；切回 sim 时还原，避免锁死在路线长度
+  previewCache: null,
+  trackSeed: Math.floor(Math.random() * 1000000000),
+  syncLock: false,
+  busy: false,
+  mapMeta: null,
+  mapMetaPromise: null,
+  plannedRoute: null,      // { points, meters, campus }
+  plannedRouteCampus: null,
+  plan: {
+    active: false,
+    campus: 0,
+    mapCampus: 0,         // 当前地图实例对应哪个校区（切换校区必须重建，否则底图错位）
+    checkpoints: [],
+    parts: [],            // 每一笔是一条连续折线；笔与笔之间不算路、不计里程
+    history: [],          // 撤销历史：每次改动前的 parts 快照（画一笔、拖点、删点、清空、自动经过）
+    future: [],           // 重做历史：undo 时压入当前快照，redo 时取回
+    strokeBefore: null,   // 当前这一笔落笔前的快照；落笔结束才写入 history
+    snap: true,           // 吸附道路
+    roadGrid: null,       // 当前校区的路网栅格
+    pen: true,            // true = 画线；false = 移动/编辑（可拖控制点）
+    drawing: false,
+    pointers: new Set(),
+    lastX: 0,
+    lastY: 0,
+    map: null,
+    imageLayer: null,
+    routeLayer: null,
+    handleLayer: [],
+    cpLayer: [],
+    loading: false,
+    loadToken: null,      // 哪一次规划操作在加载路网；自动经过换序号时不要误伤清理
+  }
+};
+
+/* ============================== 工具函数 ============================== */
+
+const $ = (id) => document.getElementById(id);
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function num(v, d) { const n = Number(v); return Number.isFinite(n) ? n : d; }
+function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+function ymd(d) {
+  d = d || new Date();
+  return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+}
+function ymdDash(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+function fmtDT(d) {
+  return ymdDash(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+}
+function toLocalInput(d) {
+  return ymdDash(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function parseDT(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(v || ''));
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0);
+  return isNaN(d.getTime()) ? null : d;
+}
+function timeOnDate(date, hms) {
+  const p = String(hms || '00:00:00').split(':').map(Number);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(),
+    p[0] || 0, p[1] || 0, p[2] || 0);
+}
+function fmtDuration(sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0 ? (h + ':' + pad(m) + ':' + pad(s)) : (pad(m) + ':' + pad(s));
+}
+function fmtPace(secPerKm) {
+  const sec = Math.max(0, Math.round(Number(secPerKm) || 0));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m + ':' + pad(s);
+}
+function fmtKm(meters) {
+  return (Math.max(0, Number(meters) || 0) / 1000).toFixed(2);
+}
+function parseDuration(text) {
+  const s = String(text || '').trim();
+  if (!s) return 0;
+  if (s.indexOf(':') >= 0) {
+    const p = s.split(':').map((x) => parseFloat(x) || 0);
+    if (p.length === 3) return Math.round(p[0] * 3600 + p[1] * 60 + p[2]);
+    if (p.length === 2) return Math.round(p[0] * 60 + p[1]);
+    return 0;
+  }
+  const f = parseFloat(s);
+  return Number.isFinite(f) && f > 0 ? Math.round(f * 60) : 0; // 纯数字按分钟
+}
+/* 几何与轨迹算法在 js/geo.js、js/track.js 里，这里只做别名 */
+const haversine = Geo.haversine;
+const routeMeters = Geo.routeMeters;
+const pointSegmentMeters = Geo.pointSegmentMeters;
+const mulberry32 = Track.mulberry32;
+const buildSimTrack = Track.buildSimTrack;
+const analyzeTrack = Track.analyzeTrack;
+
+function densifyRoute(points, step) {
+  return Geo.densify(points, step);
+}
+function insertCheckpoint(points, cp) {
+  return Geo.insertCheckpoint(points, cp);
+}
+
+/* ============================== MD5 / 签名 ============================== */
+
+function md5(input) {
+  function safeAdd(x, y) {
+    const lsw = (x & 0xFFFF) + (y & 0xFFFF);
+    const msw = (x >> 16) + (y >> 16) + (lsw >> 16);
+    return (msw << 16) | (lsw & 0xFFFF);
+  }
+  function rol(num, cnt) { return (num << cnt) | (num >>> (32 - cnt)); }
+  function cmn(q, a, b, x, s, t) {
+    return safeAdd(rol(safeAdd(safeAdd(a, q), safeAdd(x, t)), s), b);
+  }
+  function ff(a, b, c, d, x, s, t) { return cmn((b & c) | (~b & d), a, b, x, s, t); }
+  function gg(a, b, c, d, x, s, t) { return cmn((b & d) | (c & ~d), a, b, x, s, t); }
+  function hh(a, b, c, d, x, s, t) { return cmn(b ^ c ^ d, a, b, x, s, t); }
+  function ii(a, b, c, d, x, s, t) { return cmn(c ^ (b | ~d), a, b, x, s, t); }
+
+  function core(x, len) {
+    x[len >> 5] |= 0x80 << (len % 32);
+    x[(((len + 64) >>> 9) << 4) + 14] = len;
+    let a = 1732584193, b = -271733879, c = -1732584194, d = 271733878;
+    for (let i = 0; i < x.length; i += 16) {
+      const oa = a, ob = b, oc = c, od = d;
+      a = ff(a, b, c, d, x[i], 7, -680876936);
+      d = ff(d, a, b, c, x[i + 1], 12, -389564586);
+      c = ff(c, d, a, b, x[i + 2], 17, 606105819);
+      b = ff(b, c, d, a, x[i + 3], 22, -1044525330);
+      a = ff(a, b, c, d, x[i + 4], 7, -176418897);
+      d = ff(d, a, b, c, x[i + 5], 12, 1200080426);
+      c = ff(c, d, a, b, x[i + 6], 17, -1473231341);
+      b = ff(b, c, d, a, x[i + 7], 22, -45705983);
+      a = ff(a, b, c, d, x[i + 8], 7, 1770035416);
+      d = ff(d, a, b, c, x[i + 9], 12, -1958414417);
+      c = ff(c, d, a, b, x[i + 10], 17, -42063);
+      b = ff(b, c, d, a, x[i + 11], 22, -1990404162);
+      a = ff(a, b, c, d, x[i + 12], 7, 1804603682);
+      d = ff(d, a, b, c, x[i + 13], 12, -40341101);
+      c = ff(c, d, a, b, x[i + 14], 17, -1502002290);
+      b = ff(b, c, d, a, x[i + 15], 22, 1236535329);
+      a = gg(a, b, c, d, x[i + 1], 5, -165796510);
+      d = gg(d, a, b, c, x[i + 6], 9, -1069501632);
+      c = gg(c, d, a, b, x[i + 11], 14, 643717713);
+      b = gg(b, c, d, a, x[i], 20, -373897302);
+      a = gg(a, b, c, d, x[i + 5], 5, -701558691);
+      d = gg(d, a, b, c, x[i + 10], 9, 38016083);
+      c = gg(c, d, a, b, x[i + 15], 14, -660478335);
+      b = gg(b, c, d, a, x[i + 4], 20, -405537848);
+      a = gg(a, b, c, d, x[i + 9], 5, 568446438);
+      d = gg(d, a, b, c, x[i + 14], 9, -1019803690);
+      c = gg(c, d, a, b, x[i + 3], 14, -187363961);
+      b = gg(b, c, d, a, x[i + 8], 20, 1163531501);
+      a = gg(a, b, c, d, x[i + 13], 5, -1444681467);
+      d = gg(d, a, b, c, x[i + 2], 9, -51403784);
+      c = gg(c, d, a, b, x[i + 7], 14, 1735328473);
+      b = gg(b, c, d, a, x[i + 12], 20, -1926607734);
+      a = hh(a, b, c, d, x[i + 5], 4, -378558);
+      d = hh(d, a, b, c, x[i + 8], 11, -2022574463);
+      c = hh(c, d, a, b, x[i + 11], 16, 1839030562);
+      b = hh(b, c, d, a, x[i + 14], 23, -35309556);
+      a = hh(a, b, c, d, x[i + 1], 4, -1530992060);
+      d = hh(d, a, b, c, x[i + 4], 11, 1272893353);
+      c = hh(c, d, a, b, x[i + 7], 16, -155497632);
+      b = hh(b, c, d, a, x[i + 10], 23, -1094730640);
+      a = hh(a, b, c, d, x[i + 13], 4, 681279174);
+      d = hh(d, a, b, c, x[i], 11, -358537222);
+      c = hh(c, d, a, b, x[i + 3], 16, -722521979);
+      b = hh(b, c, d, a, x[i + 6], 23, 76029189);
+      a = hh(a, b, c, d, x[i + 9], 4, -640364487);
+      d = hh(d, a, b, c, x[i + 12], 11, -421815835);
+      c = hh(c, d, a, b, x[i + 15], 16, 530742520);
+      b = hh(b, c, d, a, x[i + 2], 23, -995338651);
+      a = ii(a, b, c, d, x[i], 6, -198630844);
+      d = ii(d, a, b, c, x[i + 7], 10, 1126891415);
+      c = ii(c, d, a, b, x[i + 14], 15, -1416354905);
+      b = ii(b, c, d, a, x[i + 5], 21, -57434055);
+      a = ii(a, b, c, d, x[i + 12], 6, 1700485571);
+      d = ii(d, a, b, c, x[i + 3], 10, -1894986606);
+      c = ii(c, d, a, b, x[i + 10], 15, -1051523);
+      b = ii(b, c, d, a, x[i + 1], 21, -2054922799);
+      a = ii(a, b, c, d, x[i + 8], 6, 1873313359);
+      d = ii(d, a, b, c, x[i + 15], 10, -30611744);
+      c = ii(c, d, a, b, x[i + 6], 15, -1560198380);
+      b = ii(b, c, d, a, x[i + 13], 21, 1309151649);
+      a = ii(a, b, c, d, x[i + 4], 6, -145523070);
+      d = ii(d, a, b, c, x[i + 11], 10, -1120210379);
+      c = ii(c, d, a, b, x[i + 2], 15, 718787259);
+      b = ii(b, c, d, a, x[i + 9], 21, -343485551);
+      a = safeAdd(a, oa); b = safeAdd(b, ob); c = safeAdd(c, oc); d = safeAdd(d, od);
+    }
+    return [a, b, c, d];
+  }
+  function binl2rstr(input) {
+    let out = '';
+    for (let i = 0; i < input.length * 32; i += 8) {
+      out += String.fromCharCode((input[i >> 5] >>> (i % 32)) & 0xFF);
+    }
+    return out;
+  }
+  function rstr2binl(input) {
+    const out = [];
+    out[(input.length >> 2) - 1] = undefined;
+    for (let i = 0; i < out.length; i += 1) out[i] = 0;
+    for (let i = 0; i < input.length * 8; i += 8) {
+      out[i >> 5] |= (input.charCodeAt(i / 8) & 0xFF) << (i % 32);
+    }
+    return out;
+  }
+  function rstr2hex(input) {
+    const tab = '0123456789abcdef';
+    let out = '';
+    for (let i = 0; i < input.length; i += 1) {
+      const x = input.charCodeAt(i);
+      out += tab.charAt((x >>> 4) & 0x0F) + tab.charAt(x & 0x0F);
+    }
+    return out;
+  }
+  function utf8(s) { return unescape(encodeURIComponent(s)); }
+
+  return rstr2hex(binl2rstr(core(rstr2binl(utf8(input)), utf8(input).length * 8)));
+}
+
+function makeSalt() {
+  try {
+    if (window.crypto && crypto.randomUUID) {
+      return crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+    }
+  } catch (e) { /* ignore */ }
+  const chars = '0123456789abcdef';
+  let s = '';
+  for (let i = 0; i < 8; i += 1) s += chars.charAt(Math.floor(Math.random() * 16));
+  return s;
+}
+/* ============================== API 适配层 ============================== */
+
+/* 错误分类：网络断 / 跨域被拦 / 接口变更 / 业务拒绝 要分开说，
+   否则用户只会看到一句“网络错误”，根本不知道该改什么。 */
+class ApiError extends Error {
+  constructor(kind, message, extra) {
+    super(message);
+    this.name = 'ApiError';
+    this.kind = kind; // network | cors | http | parse | biz | config
+    this.status = extra && extra.status;
+    this.response = extra && extra.response;
+    this.hint = (extra && extra.hint) || '';
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function normalizeBase(v) {
+  let s = String(v || '').trim();
+  if (!s) return '';
+  if (s.charAt(0) === '/') return location.origin + s.replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  return s.replace(/\/+$/, '');
+}
+
+/* 只允许把学号和密码发给学校服务器（或本站自己的同源代理）。
+   以前地址栏 ?api=https://evil 可以覆盖接口地址，页面却还写着"不会发送到学校以外"，
+   等于把凭据送出去，这里直接堵死：地址栏参数不再生效，自定义地址必须在白名单内。 */
+const ALLOWED_API_HOSTS = ['sports2.sdut.edu.cn'];
+
+function isAllowedBase(v) {
+  const s = normalizeBase(v);
+  if (!s) return false;
+  if (s === DEFAULT_API_BASE) return true;
+  if (location.protocol !== 'file:' && s.indexOf(location.origin + '/') === 0) return true; // 同源代理
+  try {
+    const u = new URL(s);
+    return ALLOWED_API_HOSTS.indexOf(u.host) >= 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+function loadApiConfig() {
+  const savedBase = localStorage.getItem(LS_API_BASE) || '';
+  const savedProxy = localStorage.getItem(LS_API_PROXY) || '';
+  const savedSigner = localStorage.getItem(LS_SIGNER) || '';
+
+  state.api.rejectedBase = '';
+  let base = normalizeBase(savedBase) || DEFAULT_API_BASE;
+  if (!isAllowedBase(base)) {
+    state.api.rejectedBase = savedBase;
+    base = DEFAULT_API_BASE;
+  }
+  state.api.base = base;
+
+  const proxy = normalizeBase(savedProxy);
+  state.api.proxy = (proxy && isAllowedBase(proxy) && proxy !== state.api.base) ? proxy : '';
+  if (proxy && !state.api.proxy) state.api.rejectedBase = savedProxy;
+
+  if (savedSigner && SIGNERS[savedSigner]) {
+    state.api.signer = savedSigner;
+    // 曾经自动探测成功的策略不算“用户锁定”，仍然允许继续回退探测
+    state.api.signerLocked = localStorage.getItem(LS_SIGNER + '_manual') === '1';
+  }
+  if (!SIGNERS[state.api.signer]) state.api.signer = 'v1';
+}
+
+function apiBaseLabel() {
+  const b = state.api.base || DEFAULT_API_BASE;
+  if (b === DEFAULT_API_BASE) return '官方直连';
+  if (b.indexOf(location.origin + '/__proxy') === 0) return '本地代理';
+  return '自定义接口';
+}
+
+/* 主地址 + 可选降级代理：官方直连被 CORS 拦掉时可以自动落到本地代理 */
+function baseCandidates() {
+  const list = [state.api.base || DEFAULT_API_BASE];
+  if (state.api.proxy && list.indexOf(state.api.proxy) < 0) list.push(state.api.proxy);
+  return list;
+}
+
+async function fetchOnce(url, init, timeoutMs) {
+  const ms = timeoutMs || API_TIMEOUT_MS;
+  if (typeof AbortController !== 'function') return fetch(url, init);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const opt = Object.assign({}, init, { signal: ctrl.signal });
+    return await fetch(url, opt);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function looksLikeSignError(msg) {
+  const s = String(msg || '');
+  // 账号密码错误、次数超限、时段外 这些是业务问题，换成另一种签名也没用
+  if (/密码|账号|学号|不存在|重复|次数|时段|公里|完成|学期/i.test(s)) return false;
+  // 实测学校对无效签名回的是「访问权限无效」(code 2002)，必须认出来
+  return /签名|sign|令牌|token|权限|无效|非法请求|校验|篡改|unauthor/i.test(s);
+}
+function nextSigner(current) {
+  const i = SIGNER_ORDER.indexOf(current);
+  return i >= 0 && i + 1 < SIGNER_ORDER.length ? SIGNER_ORDER[i + 1] : '';
+}
+
+async function apiOnce(base, path, body, opts) {
+  const signer = SIGNERS[state.api.signer] || SIGNERS.v1;
+  const salt = makeSalt();
+  const url = base + path +
+    '?salt=' + encodeURIComponent(salt) +
+    '&sign=' + encodeURIComponent(signer.sign(salt, new Date()));
+  const init = { method: 'POST', cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit' };
+  if (body !== undefined) {
+    init.headers = { 'Content-Type': 'application/json' };
+    init.body = JSON.stringify(body);
+  }
+
+  let res;
+  try {
+    res = await fetchOnce(url, init, opts.timeout);
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      throw new ApiError('network', '请求超时（' + Math.round((opts.timeout || API_TIMEOUT_MS) / 1000) + ' 秒无响应）');
+    }
+    const crossOrigin = base.indexOf(location.origin) !== 0 && location.protocol !== 'file:';
+    throw new ApiError(
+      crossOrigin ? 'cors' : 'network',
+      crossOrigin
+        ? '浏览器拦截了跨域请求（CORS）。请用 serve.bat 本地打开，或在高级设置里把接口地址填成 /__proxy 走本地代理。'
+        : '网络请求失败，请检查网络后重试'
+    );
+  }
+
+  const text = await res.text();
+  let json = null;
+  if (text) {
+    try { json = JSON.parse(text); }
+    catch (e) {
+      // 收到 HTML 多半是被网关/登录页/防火墙劫持，不是真正的业务响应
+      throw new ApiError('parse', '服务器返回了非 JSON 内容（HTTP ' + res.status + '），可能被网关拦截或接口已变更', {
+        status: res.status
+      });
+    }
+  }
+
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new ApiError('config', '接口不存在（HTTP 404）：学校可能改了接口路径，请在高级设置里调整', { status: 404 });
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new ApiError('http', '接口拒绝访问（HTTP ' + res.status + '），签名策略可能已变更', { status: res.status });
+    }
+    throw new ApiError('http', 'HTTP ' + res.status + (json && apiMsg(json) ? '：' + apiMsg(json) : ''), { status: res.status });
+  }
+  if (!json) throw new ApiError('parse', '服务器返回为空', { status: res.status });
+
+  // 签名算法变更时自动换下一种并记住，避免整站直接报废
+  if (!apiOk(json) && looksLikeSignError(apiMsg(json)) &&
+      !state.api.signerLocked && !opts.noSignerFallback) {
+    const next = nextSigner(signer.id);
+    if (next) {
+      state.api.signer = next;
+      try { localStorage.setItem(LS_SIGNER, next); } catch (e) { /* ignore */ }
+      return apiOnce(base, path, body, opts);
+    }
+  }
+  return json;
+}
+
+/* 登录是"可重复的鉴权请求"：签名算法探测和备用地址都该生效；
+   成绩提交（addRunInfo）才是"只发一次"的写操作。两者必须分开，
+   否则登录会连签名回退一起被关掉，模拟签名失效后直接登不进去。 */
+const AUTH_PATHS = new Set([EP.login]);
+
+async function api(path, body, opts) {
+  const p = (path && path.charAt(0) !== '/') ? (EP[path] || path) : path;
+  if (!p) throw new ApiError('config', '接口路径为空');
+  const options = opts || {};
+  const policy = ApiPolicy.forPath(p, {
+    retry: options.retry,
+    maxRetries: API_RETRY_MAX,
+    noSignerFallback: options.noSignerFallback
+  }, { readOnly: RETRYABLE, auth: AUTH_PATHS });
+
+  // 只有读接口和登录允许换备用代理；addRunInfo 及其它未登记路径只许打主地址一次：
+  // 主地址超时后再往备用代理发一遍，学校那边就会收到两条记录。
+  const bases = policy.allowProxy ? baseCandidates() : [state.api.base || DEFAULT_API_BASE];
+  // 同理：登录允许换签名算法自动探测；成绩提交不允许换签名重发
+  const perOpts = Object.assign({}, options, { noSignerFallback: !policy.allowSignerFallback });
+  let lastErr = null;
+
+  for (let bi = 0; bi < bases.length; bi += 1) {
+    for (let attempt = 0; attempt < policy.attempts; attempt += 1) {
+      try {
+        return await apiOnce(bases[bi], p, body, perOpts);
+      } catch (e) {
+        lastErr = e;
+        if (e && (e.kind === 'biz' || e.kind === 'parse' || e.kind === 'config')) throw e;
+        if (attempt + 1 < policy.attempts) await sleep(320 * Math.pow(2, attempt));
+      }
+    }
+    // 主地址是网络/CORS 问题才值得换降级代理，业务错误换地址没有意义
+    if (lastErr && lastErr.kind !== 'network' && lastErr.kind !== 'cors' && lastErr.kind !== 'http') break;
+  }
+  state.api.lastError = lastErr;
+  throw lastErr || new ApiError('network', '网络请求失败');
+}
+
+function apiOk(r) {
+  if (!r) return false;
+  const code = r.code;
+  if (code === 1 || code === '1') return true;
+  return (code === undefined || code === null) && r.data !== undefined && r.data !== null;
+}
+function apiMsg(r) {
+  if (!r) return '未知错误';
+  return r.msg || r.message || r.error || r.errMsg || '未知错误';
+}
+function userFacingError(e) {
+  if (!e) return '未知错误';
+  let s = e.message || String(e);
+  if (e.hint) s += '（' + e.hint + '）';
+  return s;
+}
+
+/* ============================== 配置 / 记录 ============================== */
+
+function normalizeCfg(d) {
+  d = d || {};
+  return {
+    boyMinLength: num(d.boyMinLength, 3000),
+    boyMaxValidLength: num(d.boyMaxValidLength, 6000),
+    boyMinSpeed: num(d.boyMinSpeed, 540),
+    boyMaxSpeed: num(d.boyMaxSpeed, 180),
+    girlMinLength: num(d.girlMinLength, 2500),
+    girlMaxValidLength: num(d.girlMaxValidLength, 6000),
+    girlMinSpeed: num(d.girlMinSpeed, 540),
+    girlMaxSpeed: num(d.girlMaxSpeed, 180),
+    minTime: num(d.minTime, 300),
+    maxLength: num(d.maxLength, 20000),
+    dayCntUp: num(d.dayCntUp, 1),
+    dayTimeBegin: d.dayTimeBegin || '05:30:00',
+    dayTimeEnd: d.dayTimeEnd || '22:30:00',
+    dateBegin: d.dateBegin || '',
+    dateEnd: d.dateEnd || '',
+    semesterName: d.semesterName || ''
+  };
+}
+function cfg() { return state.cfg || normalizeCfg({}); }
+function isGirl() { return !!state.user && String(state.user.userSex) === '0'; }
+function limits() {
+  const c = cfg();
+  return isGirl()
+    ? { min: c.girlMinLength, max: c.girlMaxValidLength, minSpeed: c.girlMinSpeed, maxSpeed: c.girlMaxSpeed }
+    : { min: c.boyMinLength, max: c.boyMaxValidLength, minSpeed: c.boyMinSpeed, maxSpeed: c.boyMaxSpeed };
+}
+
+async function loadConfig() {
+  const r = await api(EP.semester);
+  if (!apiOk(r) || !r.data) throw new Error('学期规则读取失败：' + apiMsg(r));
+  state.cfg = normalizeCfg(r.data);
+}
+async function loadRecords() {
+  const r = await api(EP.runList, { pageNo: 1, pageSize: 20, userId: state.user.id });
+  if (!apiOk(r)) throw new Error('记录读取失败：' + apiMsg(r));
+  state.records = Array.isArray(r.data) ? r.data : [];
+}
+async function loadTermKm() {
+  const r = await api(EP.termKm, { userId: state.user.id });
+  if (apiOk(r)) state.termKm = num(r.data, 0);
+}
+async function loadRunCnt() {
+  const r = await api(EP.runCnt, { userId: state.user.id });
+  if (apiOk(r)) state.runCnt = num(r.data, 0);
+}
+function todayRecords() {
+  const today = ymdDash(new Date());
+  return (state.records || []).filter((it) => {
+    const d = String(it.beginTime || '').replace(/\//g, '-').slice(0, 10);
+    return d === today;
+  });
+}
+function todayMeters() {
+  return todayRecords().reduce((sum, it) => sum + (Number(it.totalLength) || 0), 0);
+}
+function uploadedTodayLocal() {
+  if (!state.user || !state.user.id) return false;
+  return localStorage.getItem(LS_UPLOADED) === (state.user.id + ':' + ymdDash(new Date()));
+}
+function todayUploadCount() {
+  return Math.max(todayRecords().length, uploadedTodayLocal() ? 1 : 0);
+}
+function markUploadedToday() {
+  if (!state.user || !state.user.id) return;
+  localStorage.setItem(LS_UPLOADED, state.user.id + ':' + ymdDash(new Date()));
+}
+async function refreshAll() {
+  setBanner('');
+  const results = await Promise.allSettled([loadConfig(), loadRecords(), loadTermKm(), loadRunCnt()]);
+  const failed = results.find((r) => r.status === 'rejected');
+  if (failed) setBanner('部分数据加载失败：' + failed.reason.message + '（可下拉刷新或重新登录）');
+  render();
+}
+
+/* ============================== 渲染 ============================== */
+
+function setBanner(msg) {
+  const el = $('banner');
+  if (msg) { el.textContent = msg; el.classList.remove('hidden'); }
+  else { el.classList.add('hidden'); }
+}
+
+function render() {
+  if (!state.user) return;
+  const name = state.user.userName || state.user.userCode || '同学';
+  const code = state.user.userCode || '';
+  $('userChip').innerHTML = '<b>' + esc(name) + '</b><br>' + esc(code);
+
+  const used = todayMeters();
+  const locked = todayUploadCount() >= cfg().dayCntUp;
+  const remain = locked ? 0 : Math.max(0, DAILY_LIMIT - used);
+  $('remainLabel').textContent = locked ? '今日上传次数已用完' : '今日剩余额度';
+  $('todayKm').textContent = fmtKm(used);
+  $('remainBig').innerHTML = fmtKm(remain) + '<small>km</small>';
+  $('barFill').style.width = clamp(used / DAILY_LIMIT * 100, 0, 100).toFixed(1) + '%';
+  $('termKm').textContent = state.termKm == null ? '--' : (Number(state.termKm)).toFixed(2);
+  $('runCnt').textContent = state.runCnt == null ? '--' : state.runCnt;
+  $('cfgTag').textContent = isGirl() ? '女生标准' : '男生标准';
+
+  const todayCount = todayUploadCount();
+  $('todayBadge').style.display = todayCount ? '' : 'none';
+  $('todayBadge').textContent = '今日已上传 ' + todayCount + ' 次';
+
+  renderRecords();
+  updateHint();
+  updateTrackStatus();
+  applyDayLock();
+}
+
+function renderRecords() {
+  const list = state.records || [];
+  if (!list.length) {
+    $('recordsList').innerHTML = '<div class="empty">还没有跑步记录</div>';
+    return;
+  }
+  const today = ymdDash(new Date());
+  $('recordsList').innerHTML = list.slice(0, 12).map((it) => {
+    const d = String(it.beginTime || '').replace(/\//g, '-');
+    const isToday = d.slice(0, 10) === today;
+    const km = (Number(it.totalLength) || 0) / 1000;
+    const sec = num(it.totalTime, 0);
+    const pace = km > 0 ? Math.round(sec / km) : 0;
+    return '<div class="rec' + (isToday ? ' today' : '') + '">' +
+      '<div><b>' + km.toFixed(2) + '</b> km</div>' +
+      '<div class="muted">' + esc(d.slice(0, 16)) + '</div>' +
+      '<div class="muted">' + fmtDuration(sec) + ' · ' + fmtPace(pace) + '/km</div>' +
+      '</div>';
+  }).join('');
+}
+
+function updateHint() {
+  const el = $('hint');
+  if (!el) return;
+  const c = cfg();
+  const l = limits();
+  const used = todayMeters();
+  const remain = Math.max(0, DAILY_LIMIT - used);
+  const count = todayUploadCount();
+  const km = parseFloat($('km').value) || 0;
+  const secs = parseDuration($('time').value);
+  const lines = [];
+
+  if (count >= c.dayCntUp) {
+    lines.push('<div class="line err">今天已上传 ' + count + ' 次，服务器每天只能上传 ' +
+      c.dayCntUp + ' 次，按钮已锁定，明天再来。</div>');
+  } else {
+    lines.push('<div class="line">每天只能上传 ' + c.dayCntUp + ' 次 · 单次上限 6.00 公里 · 今日已上传 ' +
+      fmtKm(used) + ' 公里 · 剩余 ' + fmtKm(remain) + ' 公里</div>');
+  }
+  lines.push('<div class="line">' + (isGirl() ? '女生' : '男生') + '标准：' +
+    (l.min / 1000).toFixed(2) + '–' + (l.max / 1000).toFixed(2) + ' 公里，配速 ' +
+    fmtPace(l.maxSpeed) + '–' + fmtPace(l.minSpeed) + ' /公里</div>');
+
+  if (km > 0 && secs > 0) {
+    const pace = Math.round(secs / km);
+    const valid = pace >= l.maxSpeed && pace <= l.minSpeed;
+    lines.push('<div class="line ' + (valid ? 'ok' : 'warn') + '">当前：' + km.toFixed(2) +
+      ' 公里 / ' + fmtDuration(secs) + ' / ' + fmtPace(pace) + ' 每公里</div>');
+  }
+
+  if (count < c.dayCntUp && remain <= 0) {
+    lines.push('<div class="line err">今日里程额度已用完，明天再试。</div>');
+  }
+
+  if (!nowInWindow(c)) {
+    lines.push('<div class="line warn">当前不在服务器跑步时段 ' + c.dayTimeBegin.slice(0, 5) +
+      '–' + c.dayTimeEnd.slice(0, 5) + '，现在上传会被拒绝。</div>');
+  }
+
+  el.innerHTML = lines.join('');
+}
+
+function nowInWindow(c) {
+  const now = new Date();
+  return now >= timeOnDate(now, c.dayTimeBegin) && now <= timeOnDate(now, c.dayTimeEnd);
+}
+function dtInWindow(dt, c) {
+  return dt >= timeOnDate(dt, c.dayTimeBegin) && dt <= timeOnDate(dt, c.dayTimeEnd);
+}
+
+/* 三种轨迹模式互斥：模拟 / 手绘 / 真实。
+   预览、状态提示、上传全部读 state.trackMode，不再出现"勾了真实轨迹却上传手绘"的情况。 */
+function modeAvailable(mode) {
+  if (mode === 'plan') return !!(state.plannedRoute && state.plannedRoute.points.length >= 2);
+  if (mode === 'real') return !!(state.recorded && state.recorded.points.length >= 2);
+  return true;
+}
+
+function rememberSimKm() {
+  if (state.trackMode === 'plan') return;
+  const v = parseFloat($('km').value);
+  if (Number.isFinite(v) && v > 0) state.simKm = v;
+}
+
+function restoreSimKm() {
+  const back = Mode.leavePlan(state.simKm);
+  if (!(back.km > 0)) return;
+  const kmInput = $('km');
+  if (kmInput) kmInput.value = back.km.toFixed(2);
+}
+
+function setTrackMode(mode, opts) {
+  const prev = state.trackMode;
+  const want = modeAvailable(mode) ? mode : 'sim';
+  if (want !== mode && !(opts && opts.silent)) {
+    toast(mode === 'plan' ? '还没有应用的手绘路线' : '还没有记录到的真实轨迹');
+  }
+  rememberSimKm();
+  state.trackMode = want;
+  if (want === 'plan' && prev !== 'plan' && state.plannedRoute) {
+    // 手绘模式必须用路线长度；同时把用户原来的模拟公里数存进 simKm，
+    // 否则切到 sim 改成 5 公里后再切回来，框里会残留 5 公里。
+    const trans = Mode.enterPlan(parseFloat($('km').value) || state.simKm, state.plannedRoute.meters);
+    state.simKm = trans.simKm;
+    $('km').value = trans.km.toFixed(2);
+  } else if (prev === 'plan') {
+    // 离开手绘模式时把用户原来填的公里数还回去，不能锁死在路线长度上
+    restoreSimKm();
+  }
+  applyTrackMode();
+  state.previewCache = null;
+  onKmInput();               // 重新换算用时/配速，并刷新状态与预览
+}
+
+function applyTrackMode() {
+  const radios = document.querySelectorAll('input[name="trackMode"]');
+  for (let i = 0; i < radios.length; i += 1) {
+    radios[i].checked = radios[i].value === state.trackMode;
+    const wrap = radios[i].parentElement;
+    if (wrap) wrap.classList.toggle('disabled', !modeAvailable(radios[i].value));
+  }
+  const kmInput = $('km');
+  if (kmInput) {
+    const planActive = !!(state.trackMode === 'plan' && state.plannedRoute);
+    kmInput.readOnly = planActive;
+    if (planActive) {
+      const routeKm = (state.plannedRoute.meters / 1000).toFixed(2);
+      if (kmInput.value !== routeKm) kmInput.value = routeKm;
+    }
+  }
+  updatePlanStatus();
+}
+
+function updateTrackStatus() {
+  const el = $('trackStatus');
+  if (!el) return;
+  el.style.whiteSpace = 'pre-line';
+  if (state.recording) {
+    el.textContent = '记录中… ' + fmtKm(state.recordDistance) + ' 公里（' +
+      state.recordPoints.length + ' 个点）';
+    return;
+  }
+  if (state.trackMode === 'plan' && state.plannedRoute) {
+    el.textContent = '将使用手绘路线：' + fmtKm(state.plannedRoute.meters) + ' 公里，' +
+      state.plannedRoute.points.length + ' 个点' +
+      (state.plannedRoute.checkpointCount ? '，已覆盖 ' + state.plannedRoute.checkpointCount + ' 个打卡点' : '');
+    return;
+  }
+  if (state.trackMode === 'real' && state.recorded) {
+    el.textContent = '将使用真实轨迹：' + fmtKm(state.recorded.distance) + ' 公里，' +
+      state.recorded.points.length + ' 个点';
+    return;
+  }
+  const centerLabel = state.geoCenter ? '当前位置'
+    : ((CAMPUS[$('campus').value] || CAMPUS[1]).name);
+  const km = parseFloat($('km').value) || 0;
+  const track = currentTrack();
+  const meta = track.meta;
+  let text = '将使用模拟轨迹：约 ' + km.toFixed(2) + ' 公里，以' + centerLabel + '为中心';
+  if (meta && meta.meters > 0) {
+    const paceSec = Math.round(track.secs / (meta.meters / 1000) / 60) * 60;
+    text += '\n实际弧长 ' + fmtKm(meta.meters) + ' 公里 · ' + meta.points + ' 点 · 平均配速 ' +
+      fmtPace(paceSec) + ' /公里 · 速度波动 ' + Math.round(meta.cv * 100) + '%';
+    if (meta.maxSpeed > 6.5) text += '\n注意：峰值速度 ' + (meta.maxSpeed * 3.6).toFixed(1) + ' km/h，偏快';
+  }
+  el.textContent = text;
+}
+
+/* ============================== 轨迹生成 ============================== */
+
+function getCenter() {
+  if (state.geoCenter) {
+    return { lat: state.geoCenter.lat, lng: state.geoCenter.lng };
+  }
+  const c = CAMPUS[$('campus').value] || CAMPUS[1];
+  return { lat: c.lat, lng: c.lng };
+}
+
+/* 当前生效的轨迹 + 元数据（真实弧长、秒数、自检结果），上传和状态提示共用 */
+function currentTrack() {
+  const km = parseFloat($('km').value) || 0;
+  const meters = Math.round(km * 1000);
+  const secs = parseDuration($('time') ? $('time').value : '') || Math.round(meters / 2.6);
+
+  if (state.trackMode === 'plan' && state.plannedRoute && state.plannedRoute.points.length >= 2) {
+    return {
+      kind: 'plan',
+      points: state.plannedRoute.points,
+      meters: routeMeters(state.plannedRoute.points),
+      secs: secs
+    };
+  }
+  if (state.trackMode === 'real' && state.recorded && state.recorded.points.length >= 2) {
+    return {
+      kind: 'record',
+      points: state.recorded.points,
+      meters: state.recorded.distance || routeMeters(state.recorded.points),
+      secs: secs
+    };
+  }
+  if (meters <= 0) return { kind: 'none', points: [], meters: 0, secs: secs };
+
+  const center = getCenter();
+  const key = 'sim:' + center.lat.toFixed(6) + ':' + center.lng.toFixed(6) +
+    ':' + meters + ':' + secs + ':' + state.trackSeed;
+  if (!state.previewCache || state.previewCache.key !== key) {
+    const pts = buildSimTrack(center, meters, secs, state.trackSeed);
+    state.previewCache = {
+      key: key,
+      points: pts,
+      meta: analyzeTrack(pts, secs),
+      meters: routeMeters(pts),
+      secs: secs
+    };
+  }
+  return {
+    kind: 'sim',
+    points: state.previewCache.points,
+    meters: state.previewCache.meters,
+    secs: secs,
+    meta: state.previewCache.meta
+  };
+}
+
+function ensurePreviewTrack() {
+  return currentTrack().points;
+}
+
+function markListJson(points) {
+  const arr = points.map((p, i) => {
+    const alt = Number(p.alt);
+    const item = {
+      latLng: {
+        altitude: Number.isFinite(alt) ? Number(alt.toFixed(1)) : 0.0,
+        latitude: Number(p.lat.toFixed(6)),
+        longitude: Number(p.lng.toFixed(6)),
+        throwException: false
+      }
+    };
+    if (i === 0) item.isStartPosition = true;
+    return item;
+  });
+  return JSON.stringify(arr);
+}
+
+/* ============================== 路线规划 ============================== */
+
+let planSaveTimer = null;
+
+/* 缓存结构：
+ *   draft   —— 正在画的草稿（可能只有一笔、没画完）
+ *   applied —— 点过「完成」、真正生效的路线
+ * 以前两者共用 route+applied 标记，恢复时草稿会把已应用路线覆盖掉。
+ */
+function loadPlanCache() {
+  try {
+    const raw = sessionStorage.getItem(LS_PLAN);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!p || !state.user || p.userId !== state.user.id || p.date !== ymdDash(new Date())) return null;
+
+    const cleanParts = (parts) => (Array.isArray(parts) ? parts : []).map(function (part) {
+      return (Array.isArray(part) ? part : [])
+        .map((q) => ({ lat: Number(q.lat), lng: Number(q.lng) }))
+        .filter((q) => Number.isFinite(q.lat) && Number.isFinite(q.lng));
+    }).filter(function (part) { return part.length > 0; });
+
+    // 兼容旧格式：route + strokes
+    let draftParts = cleanParts(p.draft && p.draft.parts);
+    if (!draftParts.length && Array.isArray(p.route) && p.route.length) {
+      const route = p.route.map((q) => ({ lat: Number(q.lat), lng: Number(q.lng) }))
+        .filter((q) => Number.isFinite(q.lat) && Number.isFinite(q.lng));
+      const strokes = (Array.isArray(p.strokes) ? p.strokes : [0])
+        .map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < route.length).sort((a, b) => a - b);
+      if (!strokes.length) strokes.push(0);
+      strokes.forEach((start, i) => {
+        const end = i + 1 < strokes.length ? strokes[i + 1] : route.length;
+        const part = route.slice(start, end);
+        if (part.length) draftParts.push(part);
+      });
+    }
+
+    const appliedParts = cleanParts(p.applied && p.applied.parts);
+    return {
+      userId: p.userId,
+      date: p.date,
+      campus: Number(p.campus) || 1,
+      checkpoints: Array.isArray(p.checkpoints) ? p.checkpoints : [],
+      draft: { parts: draftParts, snap: !!(p.draft && p.draft.snap) },
+      applied: Geo.flattenParts(appliedParts).length >= 2 ? {
+        parts: appliedParts,
+        meters: Number(p.applied.meters) || 0,
+        checkpointCount: Number(p.applied.checkpointCount) || 0
+      } : null
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function savePlanCache() {
+  if (!state.user) return;
+  const parts = state.plan.parts
+    .filter(function (part) { return part.length >= 2; })
+    .map((part) => part.map((q) => ({ lat: Number(q.lat.toFixed(7)), lng: Number(q.lng.toFixed(7)) })));
+  const applied = state.plannedRoute ? {
+    parts: [state.plannedRoute.points.map((q) => ({ lat: q.lat, lng: q.lng }))],
+    meters: state.plannedRoute.meters,
+    checkpointCount: state.plannedRoute.checkpointCount || 0
+  } : null;
+  const cache = {
+    userId: state.user.id,
+    date: ymdDash(new Date()),
+    campus: state.plan.campus || Number($('campus').value) || 1,
+    checkpoints: state.plan.checkpoints.map((c) => ({
+      id: c.id, lat: c.lat, lng: c.lng, isPass: !!c.isPass
+    })),
+    draft: { parts: parts, snap: !!state.plan.snap },
+    applied: applied
+  };
+  try { sessionStorage.setItem(LS_PLAN, JSON.stringify(cache)); } catch (e) { /* ignore */ }
+}
+
+function savePlanCacheSoon() {
+  clearTimeout(planSaveTimer);
+  planSaveTimer = setTimeout(savePlanCache, 250);
+}
+
+function clearPlanCache() {
+  clearTimeout(planSaveTimer);
+  try { sessionStorage.removeItem(LS_PLAN); } catch (e) { /* ignore */ }
+}
+
+async function loadMapMeta() {
+  if (state.mapMeta) return state.mapMeta;
+  if (!state.mapMetaPromise) {
+    state.mapMetaPromise = fetch('map/map.json', { cache: 'no-store' })
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then((m) => {
+        state.mapMeta = m;
+        return m;
+      })
+      .catch(() => {
+        // 本地 file://、离线打开或 map.json 缺失时使用内置数据
+        state.mapMeta = MAP_META_FALLBACK;
+        return state.mapMeta;
+      });
+  }
+  return state.mapMetaPromise;
+}
+
+function routeHint(text, cls) {
+  const el = $('routeHint');
+  if (!el) return;
+  el.innerHTML = cls ? '<span class="' + cls + '">' + esc(text) + '</span>' : esc(text);
+}
+
+/* 路网加载/取点期间锁住两个会改状态的动作，避免用户点了之后状态被后面的回调覆盖 */
+function setRouteLoading(on) {
+  ['routeAuto', 'routeDone'].forEach(function (id) {
+    const b = $(id);
+    if (b) b.disabled = !!on;
+  });
+}
+
+/* ============================== 路线规划 ==============================
+ * 数据模型：state.plan.parts = [ [ {lat,lng}, ... ], ... ]
+ *   每个 part 是一条连续折线（一笔）。笔与笔之间的空白：
+ *     - 不计入里程（Geo.partsMeters）
+ *     - 不算经过打卡点（Geo.minMetersToParts）
+ *   点「完成」时才把多笔合成一条连续路线，笔之间按道路补齐，
+ *   补了多少米会明确告诉用户，不再偷偷算进总长。
+ * ==================================================================== */
+
+function planLatLngs() {
+  return state.plan.parts
+    .filter(function (p) { return p && p.length; })
+    .map(function (p) { return p.map(function (q) { return [q.lat, q.lng]; }); });
+}
+
+function planMeters() {
+  return Geo.partsMeters(state.plan.parts);
+}
+
+function planPointCount() {
+  var n = 0;
+  state.plan.parts.forEach(function (p) { n += p.length; });
+  return n;
+}
+
+function planIsEmpty() {
+  return planPointCount() < 2;
+}
+
+function currentPart() {
+  var parts = state.plan.parts;
+  if (!parts.length) parts.push([]);
+  return parts[parts.length - 1];
+}
+
+function checkpointMinMeters(cp, parts) {
+  return Geo.minMetersToParts(cp, parts || state.plan.parts);
+}
+
+function checkpointCovered(cp, parts) {
+  return checkpointMinMeters(cp, parts) <= CHECKPOINT_RADIUS;
+}
+
+function requiredCheckpoints() {
+  return state.plan.checkpoints.filter(function (c) { return !c.isPass; });
+}
+
+function makeCpIcon(n, ok, isPass) {
+  var cls = isPass ? ' idle' : (ok ? ' ok' : '');
+  return L.divIcon({
+    className: 'cp-icon' + cls,
+    html: '<b>' + n + '</b>',
+    iconSize: [24, 24],
+    iconAnchor: [12, 12]
+  });
+}
+
+/* 地图实例必须和校区绑定：切换校区后复用旧实例就会出现"标题东校区、底图西校区" */
+function initRouteMap(campus) {
+  if (state.plan.map && state.plan.mapCampus === campus) {
+    state.plan.map.invalidateSize();
+    setPen(state.plan.pen);
+    return;
+  }
+  if (state.plan.map) {
+    try { state.plan.map.remove(); } catch (e) { /* ignore */ }
+    state.plan.map = null;
+  }
+  var meta = state.mapMeta && state.mapMeta.campuses[String(campus)];
+  if (!meta) throw new Error('缺少校区地图数据');
+  if (typeof L === 'undefined') throw new Error('地图组件未加载');
+
+  var bounds = L.latLngBounds([meta.south, meta.west], [meta.north, meta.east]);
+  var map = L.map('routeMap', {
+    zoomControl: true,
+    attributionControl: false,
+    minZoom: 15,
+    maxZoom: 19,
+    maxBounds: bounds,
+    maxBoundsViscosity: 0.85
+  });
+  map.setView([meta.centerLat, meta.centerLng], 16);
+  L.imageOverlay('map/' + meta.image, bounds).addTo(map);
+  L.control.attribution({ position: 'topright', prefix: false })
+    .addAttribution(state.mapMeta.attribution || '© 高德地图').addTo(map);
+  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  map.doubleClickZoom.disable();
+
+  state.plan.map = map;
+  state.plan.mapCampus = campus;
+  state.plan.imageLayer = bounds;
+  state.plan.routeLayer = L.polyline([], {
+    color: '#39ff88', weight: 5, opacity: 0.95, lineJoin: 'round', lineCap: 'round'
+  }).addTo(map);
+  state.plan.cpLayer = [];
+  state.plan.handleLayer = [];
+  state.plan.drawing = false;
+  state.plan.pointers.clear();
+  setPen(state.plan.pen);
+}
+
+function setPen(on) {
+  state.plan.pen = !!on;
+  state.plan.drawing = false;
+  state.plan.pointers.clear();
+  var btn = $('routePen');
+  if (btn) {
+    btn.textContent = state.plan.pen ? '画笔：开' : '移动 / 编辑';
+    btn.classList.toggle('on', state.plan.pen);
+  }
+  var map = state.plan.map;
+  if (!map) return;
+  if (state.plan.pen) {
+    map.dragging.disable();
+    map.boxZoom.disable();
+    if (map.tap) map.tap.disable();
+  } else {
+    map.dragging.enable();
+    map.boxZoom.enable();
+    if (map.tap) map.tap.enable();
+  }
+  renderHandles();
+}
+
+function mapPointInBounds(latlng) {
+  var meta = state.mapMeta && state.mapMeta.campuses[String(state.plan.campus)];
+  if (!meta) return true;
+  return latlng.lat >= meta.south && latlng.lat <= meta.north &&
+    latlng.lng >= meta.west && latlng.lng <= meta.east;
+}
+
+/* ---------- 开始/结束一笔 ---------- */
+
+function beginPlanStroke() {
+  state.plan.strokeBefore = snapshotPlanParts();
+  state.plan.parts.push([]);
+  return currentPart();
+}
+
+function appendPlanPoint(e) {
+  var map = state.plan.map;
+  if (!map) return false;
+  var latlng = map.mouseEventToLatLng(e);
+  var grid = (state.plan.snap && state.plan.roadGrid && state.plan.roadGrid.strict)
+    ? state.plan.roadGrid : null;
+  if (state.plan.snap && state.plan.roadGrid) {
+    var snapped = Road.snapToRoad(state.plan.roadGrid, latlng);
+    if (snapped) latlng = snapped;
+  }
+  if (!mapPointInBounds(latlng)) return false;
+  var part = currentPart();
+  if (part.length) {
+    var last = part[part.length - 1];
+    if (haversine(last, latlng) < 2.2) return false; // 采样太密没有意义
+    if (grid) {
+      // 只吸附端点不够：两个端点都在路上，直连仍可能横穿建筑。
+      // 直着走会撞障碍时，这里沿校准格网补一段路，补不上就拒绝落点。
+      var seg = Road.routeSegment(grid, last, latlng);
+      if (!seg) {
+        var now = Date.now();
+        if (!state.plan.blockedHintAt || now - state.plan.blockedHintAt > 1500) {
+          state.plan.blockedHintAt = now;
+          routeHint('这一段找不到可走的路，线停在这里；绕开障碍再画。', 'warn');
+        }
+        return false;
+      }
+      for (var i = 1; i < seg.length; i += 1) part.push({ lat: seg[i].lat, lng: seg[i].lng });
+      return true;
+    }
+  }
+  part.push({ lat: latlng.lat, lng: latlng.lng });
+  return true;
+}
+
+var routePaintQueued = false;
+function scheduleRoutePaint() {
+  if (routePaintQueued) return;
+  routePaintQueued = true;
+  var raf = (typeof window !== 'undefined' && window.requestAnimationFrame)
+    ? window.requestAnimationFrame.bind(window)
+    : function (f) { return setTimeout(f, 16); };
+  raf(function () {
+    routePaintQueued = false;
+    renderRoute();
+  });
+}
+
+function endPlanStroke() {
+  state.plan.drawing = false;
+  state.plan.pointers.clear();
+  var parts = state.plan.parts;
+  var last = parts.length ? parts[parts.length - 1] : null;
+  var valid = !!(last && last.length >= 2);
+  while (parts.length && parts[parts.length - 1].length < 2) parts.pop();
+  // 只有真正画出一笔（至少两个点）才写入历史；空白/单点笔不占撤销位
+  if (valid && state.plan.strokeBefore) pushPlanHistory(state.plan.strokeBefore);
+  state.plan.strokeBefore = null;
+  renderRoute();
+}
+
+/* ---------- 控制点：拖动改线 / 双击删点 ---------- */
+
+function renderHandles() {
+  var map = state.plan.map;
+  if (!map) return;
+  state.plan.handleLayer.forEach(function (m) {
+    try { map.removeLayer(m); } catch (e) { /* ignore */ }
+  });
+  state.plan.handleLayer = [];
+  if (state.plan.pen) return;           // 画笔模式不显示，避免挡住画线
+  var shown = 0;
+  var limit = 80;
+  state.plan.parts.forEach(function (part, pi) {
+    if (part.length < 2) return;
+    var simp = Geo.simplify(part, 5);
+    for (var k = 0; k < simp.length && shown < limit; k += 1) {
+      var target = simp[k];
+      var idx = -1;
+      for (var j = 0; j < part.length; j += 1) {
+        if (part[j].lat === target.lat && part[j].lng === target.lng) { idx = j; break; }
+      }
+      if (idx < 0) continue;
+      shown += 1;
+      var icon = L.divIcon({ className: 'handle-dot', html: '', iconSize: [14, 14], iconAnchor: [7, 7] });
+      var marker = L.marker([target.lat, target.lng], {
+        icon: icon, draggable: true, keyboard: false, zIndexOffset: 800
+      }).addTo(map);
+      marker._planPart = pi;
+      marker._planIdx = idx;
+      marker.on('dragstart', function (ev) {
+        // 拖动前的快照；拖歪了可以撤销回原位
+        var pt = state.plan.parts[ev.target._planPart][ev.target._planIdx];
+        ev.target._lastValid = { lat: pt.lat, lng: pt.lng };
+        pushPlanHistory();
+      });
+      marker.on('drag', function (ev) {
+        var part = state.plan.parts[ev.target._planPart];
+        var idx = ev.target._planIdx;
+        if (!part || !part[idx]) return;
+        var ll = ev.target.getLatLng();
+        var grid = (state.plan.snap && state.plan.roadGrid && state.plan.roadGrid.strict)
+          ? state.plan.roadGrid : null;
+        if (grid) {
+          var snapped = Road.snapToRoad(grid, ll);
+          if (snapped) ll = snapped;
+          var prev = idx > 0 ? part[idx - 1] : null;
+          var next = idx + 1 < part.length ? part[idx + 1] : null;
+          // 控制点也要满足"相邻两端都能沿路连过去"，不能只看点本身在不在路上
+          var okPrev = !prev || Road.segmentClear(grid, prev, ll);
+          var okNext = !next || Road.segmentClear(grid, ll, next);
+          if (!okPrev || !okNext) {
+            var now = Date.now();
+            if (!state.plan.dragBlockedAt || now - state.plan.dragBlockedAt > 1500) {
+              state.plan.dragBlockedAt = now;
+              routeHint('控制点不能拖到障碍另一侧；请沿路加一个控制点再拖。', 'warn');
+            }
+            if (ev.target._lastValid) ev.target.setLatLng(ev.target._lastValid);
+            return;
+          }
+          ev.target.setLatLng(ll);
+        }
+        part[idx].lat = ll.lat;
+        part[idx].lng = ll.lng;
+        ev.target._lastValid = { lat: ll.lat, lng: ll.lng };
+        state.plan.routeLayer.setLatLngs(planLatLngs());
+      });
+      marker.on('dragend', function () { renderRoute(); });
+      marker.on('dblclick', function (ev) {
+        L.DomEvent.stopPropagation(ev);
+        removePlanVertex(ev.target._planPart, ev.target._planIdx);
+      });
+      state.plan.handleLayer.push(marker);
+    }
+  });
+}
+
+function removePlanVertex(pi, idx) {
+  var part = state.plan.parts[pi];
+  if (!part || idx < 0 || idx >= part.length) return;
+  var candidate = part.slice();
+  candidate.splice(idx, 1);
+  var grid = (state.plan.snap && state.plan.roadGrid && state.plan.roadGrid.strict)
+    ? state.plan.roadGrid : null;
+  if (grid && candidate.length >= 2) {
+    // 删掉拐点后，原两端会直接连起来；先沿路把这一段补回来。
+    // 补不上就拒绝删除，避免"删一个点，线突然穿楼"。
+    var repaired = Road.repairPart(grid, candidate);
+    if (!repaired) {
+      routeHint('删掉这个控制点后，两端接不上可走的路。请先沿路补一个控制点，再删。', 'warn');
+      toast('这个点删了会穿障碍，先沿路补点');
+      return;
+    }
+    candidate = repaired;
+  }
+  pushPlanHistory();
+  if (candidate.length < 2) state.plan.parts.splice(pi, 1);
+  else state.plan.parts[pi] = candidate;
+  renderRoute();
+  toast('已删除该控制点，可用「撤销」恢复');
+}
+
+/* ---------- 绘制事件 ---------- */
+
+function bindRouteDrawing() {
+  var box = $('routeMap');
+  if (!box) return;
+
+  function canDraw() {
+    return state.plan.pen && state.plan.active && !state.plan.loading && state.plan.map;
+  }
+
+  box.addEventListener('pointerdown', function (e) {
+    if (!canDraw()) return;
+    if (e.pointerType === 'touch') return;   // 触摸走原生 touch 事件
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target && e.target.closest && e.target.closest('.leaflet-control')) return;
+    if (state.plan.pointers.has(e.pointerId)) return;
+    state.plan.pointers.add(e.pointerId);
+    if (state.plan.pointers.size > 1) {
+      state.plan.drawing = false;
+      endPlanStroke();
+      return;
+    }
+    state.plan.drawing = true;
+    beginPlanStroke();
+    state.plan.lastX = e.clientX;
+    state.plan.lastY = e.clientY;
+    if (appendPlanPoint(e)) renderRoute();
+    try { box.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    e.preventDefault();
+  }, { passive: false });
+
+  box.addEventListener('pointermove', function (e) {
+    if (!state.plan.drawing || !state.plan.pointers.has(e.pointerId)) return;
+    if (state.plan.pointers.size !== 1) return;
+    var dx = e.clientX - state.plan.lastX;
+    var dy = e.clientY - state.plan.lastY;
+    if (dx * dx + dy * dy < 9 && !state.plan.snap) return;
+    state.plan.lastX = e.clientX;
+    state.plan.lastY = e.clientY;
+    if (appendPlanPoint(e)) scheduleRoutePaint();
+    e.preventDefault();
+  }, { passive: false });
+
+  function finish(e) {
+    if (!state.plan.pointers.has(e.pointerId)) return;
+    state.plan.pointers.delete(e.pointerId);
+    try { box.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (state.plan.pointers.size === 0 && state.plan.drawing) endPlanStroke();
+  }
+  box.addEventListener('pointerup', finish);
+  box.addEventListener('pointercancel', finish);
+
+  // 触摸：iOS Safari 上原生 touch 事件更稳
+  var touchId = null;
+  box.addEventListener('touchstart', function (e) {
+    if (!canDraw()) return;
+    if (e.target && e.target.closest && e.target.closest('.leaflet-control')) return;
+    if (e.touches.length > 1) {
+      if (state.plan.drawing) endPlanStroke();
+      return; // 双指交给 Leaflet 缩放
+    }
+    var t = e.touches[0];
+    if (!t) return;
+    touchId = t.identifier;
+    state.plan.drawing = true;
+    beginPlanStroke();
+    state.plan.lastX = t.clientX;
+    state.plan.lastY = t.clientY;
+    if (appendPlanPoint(t)) renderRoute();
+    e.preventDefault();
+  }, { passive: false });
+
+  box.addEventListener('touchmove', function (e) {
+    if (!state.plan.drawing) return;
+    if (e.touches.length !== 1) { endPlanStroke(); return; }
+    var t = e.touches[0];
+    if (!t) return;
+    if (touchId != null && t.identifier !== touchId) touchId = t.identifier;
+    var dx = t.clientX - state.plan.lastX;
+    var dy = t.clientY - state.plan.lastY;
+    if (dx * dx + dy * dy < 9 && !state.plan.snap) return;
+    state.plan.lastX = t.clientX;
+    state.plan.lastY = t.clientY;
+    if (appendPlanPoint(t)) scheduleRoutePaint();
+    e.preventDefault();
+  }, { passive: false });
+
+  var touchEnd = function () {
+    if (!state.plan.drawing) return;
+    touchId = null;
+    endPlanStroke();
+  };
+  box.addEventListener('touchend', touchEnd);
+  box.addEventListener('touchcancel', touchEnd);
+}
+
+/* ---------- 渲染 ---------- */
+
+function renderCheckpoints() {
+  var map = state.plan.map;
+  if (!map) return;
+  state.plan.cpLayer.forEach(function (layer) {
+    try { map.removeLayer(layer); } catch (e) { /* ignore */ }
+  });
+  state.plan.cpLayer = [];
+  state.plan.checkpoints.forEach(function (cp, i) {
+    var marker = L.marker([cp.lat, cp.lng], {
+      icon: makeCpIcon(i + 1, false, cp.isPass),
+      keyboard: false,
+      zIndexOffset: 500
+    }).addTo(map);
+    marker.bindTooltip('打卡点 ' + (i + 1) + (cp.isPass ? '（已通过）' : ''), {
+      direction: 'top', offset: [0, -12]
+    });
+    var circle = L.circle([cp.lat, cp.lng], {
+      radius: CHECKPOINT_RADIUS,
+      color: 'rgba(255,92,122,0.75)',
+      weight: 1,
+      fillColor: 'rgba(255,92,122,0.12)',
+      fillOpacity: 0.5,
+      interactive: false
+    }).addTo(map);
+    cp._marker = marker;
+    cp._circle = circle;
+    state.plan.cpLayer.push(marker, circle);
+    if (i === 0 && state.plan.checkpoints.length > 1) {
+      map.setView([cp.lat, cp.lng], 16);
+    }
+  });
+  if (!state.plan.checkpoints.length) {
+    var meta = state.mapMeta.campuses[String(state.plan.campus)];
+    map.setView([meta.centerLat, meta.centerLng], 16);
+  }
+}
+
+function renderRoute() {
+  var map = state.plan.map;
+  if (!map) return;
+  state.plan.routeLayer.setLatLngs(planLatLngs());
+  renderHandles();
+
+  var meters = planMeters();
+  var required = requiredCheckpoints();
+  var covered = 0;
+  state.plan.checkpoints.forEach(function (cp, i) {
+    var ok = cp.isPass || checkpointCovered(cp);
+    if (!cp.isPass && ok) covered += 1;
+    if (cp._marker) cp._marker.setIcon(makeCpIcon(i + 1, ok, cp.isPass));
+    if (cp._circle) {
+      cp._circle.setStyle(ok ? {
+        color: 'rgba(57,255,136,0.8)',
+        fillColor: 'rgba(57,255,136,0.16)'
+      } : {
+        color: 'rgba(255,92,122,0.75)',
+        fillColor: 'rgba(255,92,122,0.12)'
+      });
+    }
+  });
+
+  var cps = $('routeCpStat');
+  cps.innerHTML = '打卡点 <b>' + covered + '/' + required.length + '</b>';
+  cps.className = required.length && covered === required.length ? 'ok' : (required.length ? 'bad' : '');
+
+  var ds = $('routeDistStat');
+  ds.innerHTML = '路线 <b>' + fmtKm(meters) + '</b> km';
+  var l = limits();
+  ds.className = meters >= l.min && meters <= l.max ? 'ok' : '';
+  $('routeTargetStat').textContent = '目标 ' + fmtKm(l.min) + '–' + fmtKm(l.max) + ' km';
+
+  var strokes = state.plan.parts.filter(function (p) { return p.length >= 2; }).length;
+  var strokeNote = strokes > 1 ? '（' + strokes + ' 笔，笔与笔之间不计入里程）' : '';
+
+  if (planIsEmpty()) {
+    routeHint('按住地图画线；红点是必须经过的打卡点（20 米判定）。切到「移动 / 编辑」可以拖动控制点、双击删点。', '');
+  } else if (required.length && covered < required.length) {
+    routeHint('还有 ' + (required.length - covered) + ' 个打卡点未经过，把线画到红点附近。' + strokeNote, 'warn');
+  } else if (meters < l.min) {
+    routeHint('当前 ' + fmtKm(meters) + ' 公里，低于最低 ' + fmtKm(l.min) + ' 公里，多绕一段。' + strokeNote, 'warn');
+  } else if (meters > l.max) {
+    routeHint('当前 ' + fmtKm(meters) + ' 公里，超过单次上限 ' + fmtKm(l.max) + ' 公里，撤销或清空后重画。' + strokeNote, 'err');
+  } else {
+    routeHint('已覆盖全部打卡点，长度符合要求，可以点「完成」。' + strokeNote, 'ok');
+  }
+  savePlanCacheSoon();
+}
+
+/* ---------- 自动经过：沿道路 ---------- */
+
+/* ---------- 异步结果失效 ----------
+ * 规划/取点/建路网都是异步的。用户可能在结果回来前关面板或切校区，
+ * 所以每次操作领一个序号；回调写状态前必须确认序号和校区都还是当前的。
+ */
+var planOps = PlanOp.createSequence();
+
+function newPlanOp() {
+  return planOps.begin();
+}
+
+function planOpCurrent(token, campus) {
+  return planOps.isCurrent(token, campus, state.plan.active, state.plan.campus);
+}
+
+function ensureRoadGrid() {
+  var campus = state.plan.campus;
+  if (state.plan.roadGrid && state.plan.roadGrid.meta && state.plan.roadGrid.meta.campus === campus) {
+    return Promise.resolve(state.plan.roadGrid);
+  }
+  var meta = state.mapMeta && state.mapMeta.campuses[String(campus)];
+  if (!meta) return Promise.resolve(null);
+  return Road.buildCampusGrid({
+    south: meta.south, west: meta.west, north: meta.north, east: meta.east, campus: campus
+  }, campus, 'campus' + campus, 'map/roads.json').then(function (grid) {
+    // 校区已经切走时不要把旧路网写进当前状态
+    if (Number(state.plan.campus) === Number(campus)) state.plan.roadGrid = grid;
+    return grid;
+  }).catch(function () {
+    if (Number(state.plan.campus) === Number(campus)) state.plan.roadGrid = null;
+    return null;
+  });
+}
+
+function autoConnectCheckpoints() {
+  if (state.plan.loading) {
+    routeHint('校准路网还在加载，稍等一下再点「自动经过」。', 'warn');
+    return;
+  }
+  var all = state.plan.checkpoints.slice();
+  if (!all.length) {
+    routeHint('服务器没有下发打卡点，可以直接关闭后使用模拟轨迹。', 'warn');
+    return;
+  }
+  var required = requiredCheckpoints();
+  var pts = required.length ? required : all;
+  var campus = state.plan.campus;
+  var token = newPlanOp();
+  var center = CAMPUS[campus] || CAMPUS[1];
+  var order = Geo.orderCheckpoints({ lat: center.lat, lng: center.lng }, pts);
+  routeHint('正在按道路规划路线…', '');
+  ensureRoadGrid().then(function (grid) {
+    // 等到结果时可能已经切校区/关面板/又点了一次自动经过
+    if (!planOpCurrent(token, campus)) return;
+    var route = null;
+    // 只有校准格网才允许自动规划；旧的像素分类格网允许"越野"，
+    // 用它算出来的线看起来成功，实际可能穿楼，所以不拿它冒充沿路路线。
+    if (grid && grid.strict) route = Road.routeThrough(grid, order, true);
+    if (!route) {
+      // 不把"直线连一圈"写进画布：那会被后面的「完成」当成正常路线，
+      // 最后只剩一句很容易被忽略的提示。保留用户当前手绘内容，明确要求手动画。
+      routeHint('自动规划失败：打卡点没有接到校准路网。已保留当前画布，请手动沿路画，或检查该校区的路网边界。', 'err');
+      toast('自动规划失败，请手动沿路画');
+      return;
+    }
+    route = Geo.simplify(route, 2.5);
+    pushPlanHistory();          // 自动经过也能撤销回原来的手绘
+    state.plan.parts = [route];
+    renderRoute();
+    routeHint('已沿道路连成闭环。可以切到「移动 / 编辑」拖动控制点微调，或直接点「完成」。', 'ok');
+  });
+}
+
+/* ---------- 撤销 / 重做 / 清空 ----------
+ * 用"整份 parts 快照"做历史，而不是只记被删掉的那一笔：
+ *   画一笔、拖控制点、双击删点、自动经过、清空，都能原样回退。
+ *   清空被拆成逐笔删除，所以重做时会按原来的笔画顺序一笔一笔回来，
+ *   不会像以前那样把整组 parts 直接塞进栈里导致顺序反转。
+ */
+
+var PLAN_HISTORY_MAX = PlanEdit.MAX;
+
+function resetPlanHistory() {
+  state.plan.history = state.plan.history || [];
+  state.plan.future = state.plan.future || [];
+  PlanEdit.reset(state.plan.history, state.plan.future);
+  state.plan.strokeBefore = null;
+}
+
+function snapshotPlanParts() {
+  return PlanEdit.cloneParts(state.plan.parts);
+}
+
+function pushPlanHistory(before) {
+  state.plan.history = state.plan.history || [];
+  state.plan.future = state.plan.future || [];
+  PlanEdit.push(state.plan.history, state.plan.future, state.plan.parts, before, PLAN_HISTORY_MAX);
+}
+
+function restorePlanParts(parts) {
+  state.plan.parts = PlanEdit.cloneParts(parts || []);
+  state.plan.drawing = false;
+  state.plan.pointers.clear();
+  state.plan.strokeBefore = null;
+  renderRoute();
+}
+
+function undoRoutePoint() {
+  if (state.plan.drawing) endPlanStroke();
+  var prev = PlanEdit.undo(state.plan.history, state.plan.future, state.plan.parts);
+  if (!prev) return;
+  restorePlanParts(prev);
+}
+
+function redoRoutePoint() {
+  var next = PlanEdit.redo(state.plan.history, state.plan.future, state.plan.parts, PLAN_HISTORY_MAX);
+  if (!next) return;
+  restorePlanParts(next);
+}
+
+function clearRoutePoints() {
+  if (!state.plan.parts.length) return;
+  // 从最后一笔开始逐笔删，每次删之前压一份快照。
+  // 这样 undo 能一笔一笔退回去，redo 也能按 A→B→C 的原顺序回来。
+  state.plan.parts = PlanEdit.clear(state.plan.parts, state.plan.history, state.plan.future, PLAN_HISTORY_MAX);
+  state.plan.drawing = false;
+  state.plan.pointers.clear();
+  state.plan.strokeBefore = null;
+  renderRoute();
+}
+
+/* ---------- 完成：多笔合成一条连续路线 ---------- */
+
+function mergePartsAlongRoads(parts, grid) {
+  var merged = parts[0].slice();
+  var added = 0;
+  var onRoad = true;
+  for (var i = 1; i < parts.length; i += 1) {
+    var from = merged[merged.length - 1];
+    var to = parts[i][0];
+    var link = grid ? Road.routePair(grid, from, to) : null;
+    if (!link) {
+      onRoad = false;
+      link = [{ lat: from.lat, lng: from.lng }, { lat: to.lat, lng: to.lng }];
+    }
+    added += routeMeters(link);
+    merged = merged.concat(link.slice(1));
+    merged = merged.concat(parts[i].slice(1));
+  }
+  return { points: merged, added: added, onRoad: onRoad };
+}
+
+function finishPlan() {
+  if (!state.plan.map) return;
+  if (state.plan.loading) {
+    routeHint('校准路网还在加载，稍等一下再点「完成」。', 'warn');
+    return;
+  }
+  if (state.plan.drawing) endPlanStroke();
+  var parts = state.plan.parts.filter(function (p) { return p.length >= 2; });
+  if (!parts.length) {
+    routeHint('请先按住地图画出一条路线。', 'err');
+    return;
+  }
+  var required = requiredCheckpoints();
+  var missing = required.filter(function (cp) { return !checkpointCovered(cp, parts); });
+  if (missing.length) {
+    routeHint('还有 ' + missing.length + ' 个打卡点未经过（红色圆点），线要画到它们 20 米范围内。', 'err');
+    toast('还有 ' + missing.length + ' 个打卡点未经过');
+    return;
+  }
+
+  routeHint('正在合并笔画并按道路补齐…', '');
+  var campus = state.plan.campus;
+  var token = newPlanOp();
+  ensureRoadGrid().then(async function (grid) {
+    // 合并期间切校区或关面板：丢弃这次结果，绝不写进新校区状态
+    if (!planOpCurrent(token, campus)) return;
+    var finalParts = parts;
+    if (state.plan.snap && grid && grid.strict) {
+      // 删除控制点、手绘采样跳过、旧草稿恢复，都可能留下"两端在路上、
+      // 中间直连穿障碍"的线段。完成前逐段再修一次，修不上就拒绝应用。
+      finalParts = [];
+      for (var pi = 0; pi < parts.length; pi += 1) {
+        var repaired = Road.repairPart(grid, parts[pi]);
+        if (!repaired) {
+          routeHint('有控制点之间的连线穿过了障碍，先沿路补一个控制点再点「完成」。', 'err');
+          toast('路线中段穿过障碍，先沿路补点');
+          return;
+        }
+        finalParts.push(repaired);
+      }
+      var missing2 = required.filter(function (cp) { return !checkpointCovered(cp, finalParts); });
+      if (missing2.length) {
+        routeHint('沿路修正后有 ' + missing2.length + ' 个打卡点未经过，再绕回去。', 'err');
+        toast('沿路修正后还有打卡点没经过');
+        return;
+      }
+    }
+    var mergedInfo = mergePartsAlongRoads(finalParts, state.plan.snap && grid && grid.strict ? grid : null);
+    if (state.plan.snap && !mergedInfo.onRoad) {
+      // 笔与笔之间的连接没找到路，下一步就是直线穿楼。必须在应用前问一次，
+      // 不能只在最后 toast 里塞一句"按直线补的"。
+      var useStraight = await modal('有一段连接没找到路', [
+        '系统会在两笔之间用直线补齐，可能穿过建筑、水面或绿地。',
+        '要回去手动补画连接段，还是仍然按直线应用？'
+      ], '仍然使用直线', '回去补画');
+      if (!useStraight) {
+        routeHint('已取消应用：请把两笔之间的连接也画到路上，再点「完成」。', 'warn');
+        return;
+      }
+      if (!planOpCurrent(token, campus)) return;
+    }
+    var merged = mergedInfo.points;
+    // 不把打卡点精确坐标硬插进轨迹：打卡点经常落在建筑/水面格上，
+    // 插进去会凭空生成两段穿障碍的线。前面的 checkpointCovered 已经保证
+    // 路线进入 20 米判定圈，保留沿路轨迹即可。
+    merged = Geo.simplify(merged, 1.5);
+    if (state.plan.snap && grid && grid.strict && mergedInfo.onRoad) {
+      // 抽稀也可能把拐点删掉、让线段切过障碍；简化后再修一次。
+      var repairedMerged = Road.repairPart(grid, merged);
+      if (!repairedMerged) {
+        routeHint('简化后有线段穿过了障碍，先沿路补一个控制点再点「完成」。', 'err');
+        toast('简化后路线穿障碍，先沿路补点');
+        return;
+      }
+      merged = repairedMerged;
+    }
+    // 最后一步改完坐标后再查一次覆盖，避免抽稀/修路把打卡点甩出 20 米。
+    var missingFinal = required.filter(function (cp) { return !checkpointCovered(cp, [merged]); });
+    if (missingFinal.length) {
+      routeHint('最终路线有 ' + missingFinal.length + ' 个打卡点超出 20 米，再绕回去。', 'err');
+      toast('最终路线还有打卡点没经过');
+      return;
+    }
+    var points = densifyRoute(merged, 10);
+    var meters = Math.round(routeMeters(points));
+    var l = limits();
+
+    if (meters < l.min) {
+      routeHint('合并后只有 ' + fmtKm(meters) + ' 公里，低于最低 ' + fmtKm(l.min) + ' 公里，再绕一段。', 'err');
+      return;
+    }
+    if (meters > l.max) {
+      routeHint('合并后 ' + fmtKm(meters) + ' 公里，超过单次上限 ' + fmtKm(l.max) + ' 公里，需要缩短。', 'err');
+      return;
+    }
+
+    rememberSimKm();            // 切到 plan 前把用户填的公里数存起来
+    pushPlanHistory();          // 应用路线本身也可撤销
+    state.plan.parts = [merged];
+    state.plannedRoute = {
+      points: points,
+      meters: meters,
+      campus: campus,
+      checkpointCount: required.length
+    };
+    state.trackMode = 'plan';
+    applyTrackMode();
+    $('km').value = (meters / 1000).toFixed(2);
+    $('km').readOnly = true;
+    savePlanCache(true);
+    updatePlanStatus();
+    onKmInput();
+    updateTrackStatus();
+    drawPreviewSoon();
+    closeRoutePlanner();
+    var extra = mergedInfo.added >= 5 ? '，笔与笔之间按道路补了 ' + Math.round(mergedInfo.added) + ' 米' : '';
+    if (!mergedInfo.onRoad) extra += '（有一处笔间连接没找到路，按直线补的）';
+    toast('路线已应用：' + fmtKm(meters) + ' 公里' + extra);
+  });
+}
+
+function updatePlanStatus() {
+  var el = $('planStatus');
+  var clearBtn = $('btnClearPlan');
+  if (!el) return;
+  if (!state.plannedRoute) {
+    el.classList.add('hidden');
+    if (clearBtn) clearBtn.classList.add('hidden');
+    return;
+  }
+  var cp = state.plannedRoute.checkpointCount || 0;
+  el.innerHTML = '已应用手绘路线：<b>' + fmtKm(state.plannedRoute.meters) + '</b> km · <b>' +
+    state.plannedRoute.points.length + '</b> 个轨迹点' +
+    (cp ? ' · <b>' + cp + '</b> 个打卡点' : '');
+  el.classList.remove('hidden');
+  if (clearBtn) clearBtn.classList.remove('hidden');
+}
+
+function closeRoutePlanner() {
+  newPlanOp();                 // 让还在飞的取点/规划/建路网回调全部作废
+  state.plan.active = false;
+  state.plan.drawing = false;
+  state.plan.pointers.clear();
+  state.plan.strokeBefore = null;
+  state.plan.loading = false;
+  state.plan.loadToken = null;
+  setRouteLoading(false);
+  $('routeView').classList.add('hidden');
+}
+
+async function fetchPlanCheckpoints(token, campus) {
+  token = token == null ? newPlanOp() : token;
+  campus = campus == null ? state.plan.campus : Number(campus);
+  if (!planOpCurrent(token, campus)) return;
+  state.plan.loading = true;
+  setRouteLoading(true);
+  routeHint('正在检查上传时段并获取本次随机打卡点…', '');
+  try {
+    var r0 = await api(EP.checkRunAllow, { userId: state.user.id });
+    if (!planOpCurrent(token, campus)) return;
+    if (!apiOk(r0)) {
+      routeHint('当前不在打卡时段：' + apiMsg(r0) + '。仍可继续在校园地图上绘制路线。', 'warn');
+    }
+    var center = CAMPUS[campus] || CAMPUS[1];
+    var r = await api(EP.queryPoint, {
+      campus: campus,
+      pointLat: center.lat,
+      pointLng: center.lng,
+      pointLong: center.lng,
+      userId: state.user.id
+    });
+    if (!planOpCurrent(token, campus)) return;
+    if (!apiOk(r)) throw new Error(apiMsg(r));
+    var list = Array.isArray(r.data) ? r.data : [];
+    // 写状态前再确认一次：请求期间可能已经切到另一个校区
+    if (!planOpCurrent(token, campus)) return;
+    state.plan.checkpoints = list.map(function (p, i) {
+      return {
+        id: p.id != null ? p.id : i,
+        lat: Number(p.pointLat),
+        lng: Number(p.pointLong),
+        isPass: !!p.isPass
+      };
+    }).filter(function (p) { return Number.isFinite(p.lat) && Number.isFinite(p.lng); });
+    state.plan.parts = [];
+    resetPlanHistory();
+    renderCheckpoints();
+    renderRoute();
+    savePlanCache();
+    if (!state.plan.checkpoints.length) {
+      routeHint('服务器本次没有下发打卡点，可以直接关闭后使用模拟轨迹；也可以在地图上画一条路线。', 'warn');
+    } else {
+      routeHint('已获取 ' + state.plan.checkpoints.length + ' 个打卡点。按住地图画线，让线经过所有红点。', 'ok');
+    }
+  } catch (e) {
+    if (!planOpCurrent(token, campus)) return;
+    state.plan.checkpoints = [];
+    state.plan.parts = [];
+    resetPlanHistory();
+    renderCheckpoints();
+    renderRoute();
+    routeHint('获取打卡点失败：' + (e.message || '网络错误') + '。仍可在地图上手绘路线，完成后按绘制长度上传。', 'err');
+  } finally {
+    if (token === planOps.current()) {
+      state.plan.loading = false;
+      setRouteLoading(false);
+    }
+  }
+}
+
+async function openRoutePlanner() {
+  if (!state.user) return;
+  if (todayUploadCount() >= cfg().dayCntUp) {
+    await showDayLockModal();
+    return;
+  }
+  const campus = Number($('campus').value) || 1;
+  const campusChanged = state.plan.campus !== campus;
+  state.plan.active = true;
+  state.plan.campus = campus;
+  state.plan.drawing = false;
+  state.plan.pointers.clear();
+  const token = newPlanOp();
+  // 从打开面板到路网就绪都算 loading；期间自动经过/完成按钮不可用。
+  state.plan.loading = true;
+  state.plan.loadToken = token;
+  setRouteLoading(true);
+  if (campusChanged) {
+    // 换了校区，旧校区的坐标、草稿、路网和异步结果全部作废
+    state.plan.checkpoints = [];
+    state.plan.parts = [];
+    resetPlanHistory();
+    state.plan.roadGrid = null;
+    state.plannedRouteCampus = null;
+  }
+  $('routeCampus').textContent = ' · ' + (CAMPUS[campus] || CAMPUS[1]).name;
+  $('routeView').classList.remove('hidden');
+  $('routeTargetStat').textContent = '目标 ' + fmtKm(limits().min) + '–' + fmtKm(limits().max) + ' km';
+  routeHint('正在准备地图…', '');
+  try {
+    await loadMapMeta();
+    if (!planOpCurrent(token, campus)) return;
+    initRouteMap(campus);          // 内部按 mapCampus 判断，校区变了就重建
+    const cached = loadPlanCache();
+    if (cached && Number(cached.campus) === campus) {
+      state.plan.checkpoints = cached.checkpoints.map((c) => ({
+        id: c.id, lat: Number(c.lat), lng: Number(c.lng), isPass: !!c.isPass
+      })).filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng));
+      state.plan.parts = Geo.cloneParts(cached.draft.parts);
+      resetPlanHistory();
+      if (cached.draft.snap === false) {
+        state.plan.snap = false;
+        if ($('routeSnap')) $('routeSnap').checked = false;
+      }
+      renderCheckpoints();
+      renderRoute();
+      if (state.plan.checkpoints.length || !planIsEmpty()) {
+        routeHint('已恢复上次没画完的草稿，继续画或点「完成」。', 'ok');
+      } else {
+        await fetchPlanCheckpoints(token, campus);
+      }
+    } else {
+      state.plan.parts = [];
+      resetPlanHistory();
+      await fetchPlanCheckpoints(token, campus);
+    }
+    if (!planOpCurrent(token, campus)) return;
+    // 等路网就绪再允许落笔：否则前几个点没吸附、后几个点才开始吸附，
+    // 同一笔画一半直、一半贴路，很难看出问题。loading=true 时 canDraw() 返回 false。
+    state.plan.loading = true;
+    state.plan.loadToken = token;
+    setRouteLoading(true);
+    routeHint('正在加载校准路网…', '');
+    try {
+      const grid = await ensureRoadGrid();
+      if (!planOpCurrent(token, campus)) return;
+      if (!grid) {
+        routeHint('校准路网加载失败，画线不会吸附道路；可以继续手绘，或检查 map/roads.json。', 'warn');
+      } else {
+        routeHint('校准路网已就绪，按住地图开始画。', 'ok');
+      }
+    } finally {
+      // 不能只看 op 序号：自动经过会领新序号，旧序号在这里永远对不上，
+      // loading 就会一直 true，画笔再也用不了。用 loadToken 标记这次加载。
+      if (state.plan.loadToken === token) {
+        state.plan.loading = false;
+        state.plan.loadToken = null;
+        setRouteLoading(false);
+      }
+    }
+  } catch (e) {
+    if (state.plan.loadToken === token) {
+      state.plan.loading = false;
+      state.plan.loadToken = null;
+      setRouteLoading(false);
+    }
+    if (planOpCurrent(token, campus)) routeHint('地图加载失败：' + (e.message || '未知错误'), 'err');
+  }
+  setTimeout(() => {
+    if (state.plan.map && token === planOps.current()) state.plan.map.invalidateSize();
+  }, 80);
+}
+
+function clearPlannedRoute(notify) {
+  state.plannedRoute = null;
+  state.plannedRouteCampus = null;
+  const kmInput = $('km');
+  if (kmInput) kmInput.readOnly = false;
+  state.previewCache = null;
+  if (state.trackMode === 'plan') {
+    state.trackMode = 'sim';
+    restoreSimKm();
+    applyTrackMode();
+    onKmInput();
+  }
+  // 只清 applied 不够：finishPlan 会把合成后的路线同时写进 draft.parts，
+  // 下次打开规划器就会当"没画完的草稿"复活。这里把内存草稿复位、
+  // 重绘一次清空画布，最后再清缓存（renderRoute 会排队保存，必须最后清）。
+  state.plan.parts = [];
+  resetPlanHistory();
+  state.plan.strokeBefore = null;
+  if (state.plan.map) renderRoute();
+  clearPlanCache();
+  updatePlanStatus();
+  updateTrackStatus();
+  drawPreviewSoon();
+  if (notify) toast('已清除手绘路线，恢复模拟轨迹');
+}
+
+function restorePlannedRoute() {
+  const cached = loadPlanCache();
+  if (!cached || !cached.applied || cached.applied.parts.length < 1) return;
+  const campus = Number(cached.campus) || Number($('campus').value) || 1;
+  if ($('campus').value !== String(campus)) $('campus').value = String(campus);
+  state.plan.campus = campus;
+  state.plan.checkpoints = (cached.checkpoints || []).map((c) => ({
+    id: c.id, lat: Number(c.lat), lng: Number(c.lng), isPass: !!c.isPass
+  })).filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng));
+
+  const flat = Geo.flattenParts(cached.applied.parts);
+  if (flat.length < 2) return;
+  const points = densifyRoute(flat, 10);
+  const meters = cached.applied.meters || Math.round(routeMeters(points));
+  if (meters < 2) return;
+  state.plannedRoute = {
+    points: points,
+    meters: Math.round(meters),
+    campus: campus,
+    checkpointCount: cached.applied.checkpointCount || 0
+  };
+  state.plan.parts = Geo.cloneParts(cached.applied.parts);
+  resetPlanHistory();
+  rememberSimKm();              // 保留登录后默认的模拟公里数，切回 sim 时还原
+  state.trackMode = 'plan';
+  applyTrackMode();
+  $('km').value = (meters / 1000).toFixed(2);
+  $('km').readOnly = true;
+  updatePlanStatus();
+  onKmInput();
+  updateTrackStatus();
+  drawPreviewSoon();
+}
+
+let previewTimer = null;
+function drawPreviewSoon() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(drawPreview, 120);
+}
+
+function drawPreview() {
+  const canvas = $('mapCanvas');
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(200, rect.width || 320);
+  const h = 150;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#08131a';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(57,255,136,0.07)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 24) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = 0; y < h; y += 24) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  const pts = ensurePreviewTrack();
+  if (!pts || pts.length < 2) {
+    ctx.fillStyle = 'rgba(230,255,240,0.38)';
+    ctx.font = '13px -apple-system, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('填写公里数后生成轨迹预览', w / 2, h / 2);
+    return;
+  }
+
+  let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+  for (let i = 0; i < pts.length; i += 1) {
+    const p = pts[i];
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  const pad = 18;
+  const spanLat = Math.max(maxLat - minLat, 1e-6);
+  const spanLng = Math.max(maxLng - minLng, 1e-6);
+  const scale = Math.min((w - pad * 2) / spanLng, (h - pad * 2) / spanLat);
+  const cx = (minLng + maxLng) / 2;
+  const cy = (minLat + maxLat) / 2;
+  const px = (p) => w / 2 + (p.lng - cx) * scale;
+  const py = (p) => h / 2 - (p.lat - cy) * scale;
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(57,255,136,0.16)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 1) {
+    if (i === 0) ctx.moveTo(px(pts[i]), py(pts[i]));
+    else ctx.lineTo(px(pts[i]), py(pts[i]));
+  }
+  ctx.stroke();
+  ctx.strokeStyle = '#39ff88';
+  ctx.lineWidth = 2.1;
+  ctx.shadowColor = '#39ff88';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 1) {
+    if (i === 0) ctx.moveTo(px(pts[i]), py(pts[i]));
+    else ctx.lineTo(px(pts[i]), py(pts[i]));
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(px(pts[0]), py(pts[0]), 3.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ff5c7a';
+  ctx.beginPath(); ctx.arc(px(pts[pts.length - 1]), py(pts[pts.length - 1]), 3.4, 0, Math.PI * 2); ctx.fill();
+
+  const km = parseFloat($('km').value) || 0;
+  ctx.fillStyle = 'rgba(230,255,240,0.5)';
+  ctx.font = '11px -apple-system, system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(km.toFixed(2) + ' km · ' + pts.length + ' 点 · ' +
+    TRACK_MODE_LABEL[state.trackMode] || '模拟轨迹', 10, h - 10);
+}
+
+/* ============================== 表单逻辑 ============================== */
+
+function setDefaultForm() {
+  const l = limits();
+  const locked = todayUploadCount() >= cfg().dayCntUp;
+  const remain = Math.max(0, DAILY_LIMIT - todayMeters());
+  let km = locked ? 0 : Math.max(0, Math.min(remain, l.max)) / 1000;
+  const secs = Math.round(km * 330); // 默认 5:30 /km
+  $('km').value = km > 0 ? km.toFixed(2) : '0';
+  state.simKm = km > 0 ? km : 0;
+  $('time').value = fmtDuration(secs);
+  $('pace').value = '5:30';
+  const end = defaultEndTime();
+  $('endTime').value = toLocalInput(end);
+  updateWindowBounds();
+  state.trackMode = 'sim';
+  state.plan.parts = [];
+  resetPlanHistory();
+  applyTrackMode();
+  updateHint();
+  updateTrackStatus();
+  applyDayLock();
+  drawPreviewSoon();
+}
+function defaultEndTime() {
+  const c = cfg();
+  const now = new Date();
+  const begin = timeOnDate(now, c.dayTimeBegin);
+  const end = timeOnDate(now, c.dayTimeEnd);
+  if (now < begin) return begin;
+  if (now > end) return end;
+  return now;
+}
+function updateWindowBounds() {
+  const c = cfg();
+  const now = new Date();
+  const begin = timeOnDate(now, c.dayTimeBegin);
+  const end = timeOnDate(now, c.dayTimeEnd);
+  $('endTime').min = toLocalInput(begin);
+  $('endTime').max = toLocalInput(end);
+}
+
+function onKmInput() {
+  if (state.syncLock) return;
+  const km = parseFloat($('km').value) || 0;
+  state.simKm = Mode.kmChanged(state.trackMode, state.simKm, km);
+  const pace = parseDuration($('pace').value);
+  if (km > 0 && pace > 0) {
+    state.syncLock = true;
+    $('time').value = fmtDuration(Math.round(km * pace));
+    state.syncLock = false;
+  } else if (km > 0) {
+    const secs = parseDuration($('time').value);
+    if (secs > 0) {
+      state.syncLock = true;
+      $('pace').value = fmtPace(Math.round(secs / km));
+      state.syncLock = false;
+    }
+  }
+  updateHint();
+  updateTrackStatus();
+  drawPreviewSoon();
+}
+
+function onTimeInput() {
+  if (state.syncLock) return;
+  const km = parseFloat($('km').value) || 0;
+  const secs = parseDuration($('time').value);
+  if (km > 0 && secs > 0) {
+    state.syncLock = true;
+    $('pace').value = fmtPace(Math.round(secs / km));
+    state.syncLock = false;
+  }
+  updateHint();
+  drawPreviewSoon();
+}
+
+function onPaceInput() {
+  if (state.syncLock) return;
+  const km = parseFloat($('km').value) || 0;
+  const pace = parseDuration($('pace').value);
+  if (km > 0 && pace > 0) {
+    state.syncLock = true;
+    $('time').value = fmtDuration(Math.round(km * pace));
+    state.syncLock = false;
+  }
+  updateHint();
+  drawPreviewSoon();
+}
+
+function computeIssues() {
+  const c = cfg();
+  const l = limits();
+  const km = parseFloat($('km').value) || 0;
+  const secs = parseDuration($('time').value);
+  const dt = parseDT($('endTime').value);
+  const meters = Math.round(km * 1000);
+  const remain = Math.max(0, DAILY_LIMIT - todayMeters());
+  const count = todayUploadCount();
+  const issues = [];
+
+  if (!(km > 0)) issues.push({ level: 'error', text: '请输入公里数' });
+  if (!(secs > 0)) issues.push({ level: 'error', text: '请输入用时或配速' });
+  if (!dt) issues.push({ level: 'error', text: '请选择结束时间' });
+  if (count >= c.dayCntUp) issues.push({ level: 'error', text: '今天已上传 ' + count + ' 次，服务器每天只能上传 ' + c.dayCntUp + ' 次，明天再来' });
+  // 只有真正使用手绘路线时才校验路线；切到模拟/真实轨迹后，
+  // 公里数由用户自己填，不能被旧路线拦住。
+  if (state.trackMode === 'plan' && state.plannedRoute) {
+    if (Number(state.plannedRoute.campus) !== Number($('campus').value)) {
+      issues.push({ level: 'error', text: '校区已切换，请重新规划手绘路线' });
+    }
+    if (Math.abs(meters - state.plannedRoute.meters) > 20) {
+      issues.push({ level: 'error', text: '公里数与手绘路线不一致，请重新规划' });
+    }
+  }
+  if (meters > remain) issues.push({ level: 'error', text: '超出今日剩余额度 ' + fmtKm(remain) + ' 公里' });
+  if (meters > l.max) issues.push({ level: 'error', text: '单次最多 ' + fmtKm(l.max) + ' 公里' });
+  if (count >= c.dayCntUp) issues.push({ level: 'error', text: '今日已上传 ' + count + ' 次，服务器限制每天 ' + c.dayCntUp + ' 次' });
+  if (!(meters <= 0) && meters < l.min) issues.push({ level: 'warn', text: '低于' + (isGirl() ? '女生' : '男生') + '最低 ' + fmtKm(l.min) + ' 公里，服务器可能拒绝' });
+  if (secs > 0 && secs < c.minTime) issues.push({ level: 'warn', text: '用时少于 ' + Math.round(c.minTime / 60) + ' 分钟，服务器可能拒绝' });
+  if (secs > 0 && km > 0) {
+    const pace = secs / km;
+    if (pace < l.maxSpeed || pace > l.minSpeed) {
+      issues.push({ level: 'warn', text: '配速 ' + fmtPace(Math.round(pace)) + ' 超出 ' + fmtPace(l.maxSpeed) + '–' + fmtPace(l.minSpeed) + ' 范围，服务器可能拒绝' });
+    }
+  }
+  if (dt) {
+    if (!dtInWindow(dt, c)) {
+      issues.push({ level: 'warn', text: '结束时间不在 ' + c.dayTimeBegin.slice(0, 5) + '–' + c.dayTimeEnd.slice(0, 5) + ' 时段内' });
+    }
+    if (c.dateBegin && ymdDash(dt) < c.dateBegin) {
+      issues.push({ level: 'warn', text: '结束时间早于学期开始日期 ' + c.dateBegin });
+    }
+    if (c.dateEnd && ymdDash(dt) > c.dateEnd) {
+      issues.push({ level: 'warn', text: '结束时间晚于学期结束日期 ' + c.dateEnd });
+    }
+    if (dt.getTime() > Date.now() + 60000) {
+      issues.push({ level: 'warn', text: '结束时间晚于当前时间，服务器可能拒绝' });
+    }
+    if (secs > 0) {
+      const start = new Date(dt.getTime() - secs * 1000);
+      if (start < timeOnDate(dt, c.dayTimeBegin)) {
+        issues.push({ level: 'warn', text: '开始时间 ' + fmtDT(start).slice(11, 16) + ' 早于 ' + c.dayTimeBegin.slice(0, 5) + '，建议把结束时间调晚一些' });
+      }
+      if (c.dateBegin && ymdDash(start) < c.dateBegin) {
+        issues.push({ level: 'warn', text: '开始时间早于学期开始日期 ' + c.dateBegin });
+      }
+    }
+  }
+  if (!nowInWindow(c)) {
+    issues.push({ level: 'warn', text: '当前不在服务器跑步时段 ' + c.dayTimeBegin.slice(0, 5) + '–' + c.dayTimeEnd.slice(0, 5) + '，现在上传会被拒绝' });
+  }
+  if (state.trackMode === 'real' && state.recorded) {
+    if (state.recorded.distance < meters * 0.5 && meters - state.recorded.distance > 500) {
+      issues.push({ level: 'warn', text: '真实轨迹只有 ' + fmtKm(state.recorded.distance) + ' 公里，远小于填写的 ' + fmtKm(meters) + ' 公里' });
+    }
+  }
+  return { issues: issues, km: km, secs: secs, dt: dt, meters: meters };
+}
+
+/* ============================== 定位 / 记录 ============================== */
+
+function locate() {
+  if (!navigator.geolocation) { toast('当前浏览器不支持定位'); return; }
+  if (location.protocol === 'file:') { toast('本地文件模式无法定位，请用 HTTPS 部署后再试'); return; }
+  if (!window.isSecureContext) { toast('定位需要 HTTPS 页面，请部署到 HTTPS 后再试'); return; }
+  toast('正在定位…');
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+    state.geoCenter = { lat: lat, lng: lng };
+    state.previewCache = null;
+    try {
+      const r = await api(EP.nearestCampus, { pointLat: lat, pointLong: lng });
+      if (apiOk(r) && r.data) {
+        const id = String(r.data.id);
+        if (CAMPUS[id]) $('campus').value = id;
+        state.campusName = r.data.campusName || (CAMPUS[id] ? CAMPUS[id].name : '');
+        toast('定位成功：' + (state.campusName || '已获取当前位置'));
+      } else {
+        toast('定位成功，已用当前位置生成轨迹');
+      }
+    } catch (e) {
+      toast('定位成功，但校区识别失败');
+    }
+    updateHint();
+    updateTrackStatus();
+    drawPreviewSoon();
+  }, (err) => {
+    toast('定位失败：' + (err && err.message ? err.message : '请检查定位权限'));
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+}
+
+function toggleRecord() {
+  if (state.recording) { stopRecord(); return; }
+  if (!navigator.geolocation) { toast('当前浏览器不支持定位'); return; }
+  if (location.protocol === 'file:') { toast('本地文件模式无法记录轨迹，请用 HTTPS 部署'); return; }
+  if (!window.isSecureContext) { toast('记录轨迹需要 HTTPS 页面'); return; }
+
+  state.recordPoints = [];
+  state.recordDistance = 0;
+  state.recordStart = Date.now();
+  state.recording = true;
+  $('btnRecord').textContent = '停止记录';
+  $('recordLive').textContent = '记录中…';
+  updateTrackStatus();
+  state.watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
+    enableHighAccuracy: true,
+    maximumAge: 0,
+    timeout: 20000
+  });
+  toast('开始记录轨迹，边走边记录');
+}
+
+const RECORD_MAX_POINTS = 1200;   // 上限：到顶就停止记录，不再偷偷累加里程
+
+function onPosition(pos) {
+  if (!state.recording) return;
+  const c = pos.coords;
+  if (c.accuracy && c.accuracy > 80) return;
+  const p = { lat: c.latitude, lng: c.longitude };
+  const pts = state.recordPoints;
+
+  // 先判断还能不能存：不能存就别加里程，否则里程和点对不上
+  if (pts.length >= RECORD_MAX_POINTS) {
+    stopRecord(true);
+    toast('轨迹点已达 ' + RECORD_MAX_POINTS + ' 个上限，已自动停止记录');
+    return;
+  }
+
+  if (pts.length) {
+    const d = haversine(pts[pts.length - 1], p);
+    if (d < 3) return;            // 同一个点反复上报，直接丢弃，不计里程
+    state.recordDistance += d;
+  }
+  pts.push(p);
+  if (!state.geoCenter) {
+    state.geoCenter = { lat: p.lat, lng: p.lng };
+    state.previewCache = null;
+  }
+  $('recordLive').textContent = '记录中… ' + fmtKm(state.recordDistance) + ' 公里 · ' +
+    state.recordPoints.length + ' 个点 · ' +
+    fmtDuration(Math.round((Date.now() - state.recordStart) / 1000));
+  updateTrackStatus();
+}
+
+function onPositionError(err) {
+  if (!state.recording) return;
+  toast('定位异常：' + (err && err.message ? err.message : '请检查权限'));
+  if (err && err.code === 1) stopRecord();
+}
+
+function stopRecord(fromLimit) {
+  state.recording = false;
+  if (state.watchId != null) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
+  }
+  $('btnRecord').textContent = '记录真实轨迹';
+  const duration = Math.max(0, Math.round((Date.now() - state.recordStart) / 1000));
+  if (state.recordPoints.length >= 2) {
+    state.recorded = {
+      points: state.recordPoints.slice(),
+      distance: state.recordDistance,
+      duration: duration
+    };
+    $('btnFillRecorded').disabled = false;
+    applyTrackMode();
+    $('recordLive').textContent = '已记录 ' + fmtKm(state.recorded.distance) + ' 公里 · ' +
+      fmtDuration(duration) + ' · ' + state.recorded.points.length + ' 个点';
+    if (!fromLimit) toast('轨迹已保存，可在下面选「真实轨迹」使用');
+  } else {
+    $('recordLive').textContent = '轨迹点太少，已丢弃';
+    if (!fromLimit) toast('轨迹点太少，已丢弃');
+  }
+  state.previewCache = null;
+  updateTrackStatus();
+  drawPreviewSoon();
+}
+
+function fillRecorded() {
+  if (!state.recorded) return;
+  if (state.trackMode === 'plan' && state.plannedRoute) {
+    toast('正在使用手绘路线，先清除手绘路线再填入真实轨迹');
+    return;
+  }
+  $('km').value = (state.recorded.distance / 1000).toFixed(2);
+  const secs = state.recorded.duration > 0
+    ? state.recorded.duration
+    : Math.round(state.recorded.distance * 0.33);
+  $('time').value = fmtDuration(secs);
+  onTimeInput();
+  if (modeAvailable('real')) setTrackMode('real', { silent: true });
+  toast('已填入记录数据，并切到真实轨迹');
+}
+
+/* ============================== 登录 / 上传 ============================== */
+
+function setLoginBusy(b) {
+  const btn = $('btnLogin');
+  btn.disabled = b;
+  btn.textContent = b ? '登录中…' : '登录';
+}
+function applyDayLock() {
+  const btn = $('btnUpload');
+  const lock = $('dayLock');
+  if (!btn) return;
+  const c = cfg();
+  const count = todayUploadCount();
+  const locked = count >= c.dayCntUp;
+  const startBtn = $('btnStartRun');
+  if (startBtn) {
+    startBtn.disabled = locked;
+    startBtn.classList.toggle('locked', locked);
+    startBtn.textContent = locked ? '今日已上传，明天再来' : '开始跑步 · 获取打卡点';
+  }
+  if (lock) {
+    lock.classList.toggle('hidden', !locked);
+    if (locked) {
+      lock.innerHTML = '<b>今日已上传 ' + count + ' 次，今天不能再传</b>' +
+        '<span>服务器每天只能上传 ' + c.dayCntUp + ' 次，上传按钮已锁定，明天自动恢复。</span>';
+    }
+  }
+  if (state.busy) return;
+  btn.classList.toggle('locked', locked);
+  if (locked) {
+    btn.disabled = true;
+    btn.textContent = '今日已上传，明天再来';
+  } else {
+    btn.disabled = false;
+    btn.textContent = '上传本次';
+  }
+}
+function setUploadBusy(b) {
+  const btn = $('btnUpload');
+  if (b) {
+    btn.disabled = true;
+    btn.classList.remove('locked');
+    btn.textContent = '上传中…';
+    return;
+  }
+  applyDayLock();
+}
+async function showDayLockModal() {
+  const c = cfg();
+  const count = todayUploadCount();
+  await modal('今日已上传', [
+    '服务器每天只能上传 ' + c.dayCntUp + ' 次，今天已经上传 ' + count + ' 次了。',
+    '上传按钮已锁定，明天会自动恢复。',
+    '今日已上传里程：' + fmtKm(todayMeters()) + ' 公里。'
+  ], '知道了');
+}
+async function maybeShowDayLockModal() {
+  if (!state.user) return;
+  if (todayUploadCount() < cfg().dayCntUp) return;
+  const key = 'dickontop_daylock_' + ymdDash(new Date());
+  if (sessionStorage.getItem(key) === '1') return;
+  sessionStorage.setItem(key, '1');
+  await showDayLockModal();
+}
+
+async function doLogin() {
+  const account = $('account').value.trim();
+  const password = $('password').value;
+  const msg = $('loginMsg');
+  msg.className = 'msg';
+  msg.textContent = '';
+  if (!account) { msg.className = 'msg error'; msg.textContent = '请输入学号'; return; }
+  if (!password) { msg.className = 'msg error'; msg.textContent = '请输入密码'; return; }
+
+  setLoginBusy(true);
+  try {
+    const r = await api(EP.login, { userCode: account, userCardNo: password });
+    if (!apiOk(r)) throw new Error(apiMsg(r));
+    if (!r.data || !r.data.id) throw new Error('登录返回数据异常');
+    state.user = r.data;
+    state.formReady = false;
+    state.records = [];
+    state.cfg = null;
+    state.termKm = null;
+    state.runCnt = null;
+    localStorage.setItem(LS_USER, JSON.stringify(state.user));
+    localStorage.setItem(LS_ACCOUNT, account);
+    $('password').value = '';
+    showApp();
+    await refreshAll();
+    setDefaultForm();
+    state.formReady = true;
+    restorePlannedRoute();
+    toast('登录成功');
+    await maybeShowDayLockModal();
+  } catch (e) {
+    msg.className = 'msg error';
+    msg.textContent = e.message || '登录失败';
+  } finally {
+    setLoginBusy(false);
+  }
+}
+
+async function doUpload() {
+  if (state.busy) return;
+  if (!state.user) return;
+  if (todayUploadCount() >= cfg().dayCntUp) {
+    await showDayLockModal();
+    return;
+  }
+  if (state.trackMode === 'plan' && !modeAvailable('plan')) setTrackMode('sim', { silent: true });
+  if (state.trackMode === 'real' && !modeAvailable('real')) setTrackMode('sim', { silent: true });
+  const data = computeIssues();
+  const errors = data.issues.filter((i) => i.level === 'error');
+  if (errors.length) {
+    toast(errors[0].text);
+    return;
+  }
+  const warns = data.issues.filter((i) => i.level === 'warn');
+  if (warns.length) {
+    const ok = await modal('上传前提示', warns.map((w) => w.text), '继续上传', '返回修改');
+    if (!ok) return;
+  }
+
+  state.busy = true;
+  setUploadBusy(true);
+  try {
+    let fresh;
+    try {
+      fresh = await api(EP.runList, { pageNo: 1, pageSize: 20, userId: state.user.id });
+    } catch (e) {
+      const err = new Error('无法确认今日上传次数，为避免重复上传已取消：' + (e.message || '网络错误'));
+      err.cancelled = true;
+      throw err;
+    }
+    if (!apiOk(fresh)) {
+      const err = new Error('无法确认今日上传次数（' + apiMsg(fresh) + '），为避免重复上传已取消');
+      err.cancelled = true;
+      throw err;
+    }
+    state.records = Array.isArray(fresh.data) ? fresh.data : [];
+    render();
+    const freshCount = todayUploadCount();
+    if (freshCount >= cfg().dayCntUp) {
+      const err = new Error('今天已经上传 ' + freshCount + ' 次，服务器每天只能上传 ' +
+        cfg().dayCntUp + ' 次，明天再来');
+      err.dailyLock = true;
+      throw err;
+    }
+
+    const allow = await api(EP.checkRunAllow, { userId: state.user.id });
+    if (!apiOk(allow)) throw new Error('服务器拒绝：' + apiMsg(allow));
+
+    const track = currentTrack();
+    const points = track.points;
+    if (!points || points.length < 2) throw new Error('轨迹生成失败，请检查公里数');
+    // 上报用轨迹自己的真实弧长：填的里程、画的线、上报长度三者一致，
+    // 否则服务器侧"长度与轨迹不匹配"本身就是异常特征
+    const totalLength = Math.round(track.meters || data.meters);
+
+    const end = data.dt;
+    const start = new Date(end.getTime() - data.secs * 1000);
+    const body = {
+      beginTime: fmtDT(start),
+      campus: Number($('campus').value),
+      endTime: fmtDT(end),
+      markList: markListJson(points),
+      totalLength: totalLength,
+      totalTime: data.secs,
+      userId: state.user.id
+    };
+    const r = await api(EP.addRunInfo, body);
+    if (!apiOk(r)) throw new Error(apiMsg(r));
+    markUploadedToday();
+
+    await modal('上传成功', [
+      '里程：' + (totalLength / 1000).toFixed(2) + ' 公里',
+      '用时：' + fmtDuration(data.secs),
+      '配速：' + fmtPace(Math.round(data.secs / ((totalLength / 1000) || 1))) + ' /公里',
+      '轨迹点：' + points.length + ' 个',
+      '服务器已接收。今天的 1 次上传机会已用完，明天再来。'
+    ], '知道了');
+
+    clearPlanCache();
+    state.plannedRoute = null;
+    if ($('km')) $('km').readOnly = false;
+    updatePlanStatus();
+    state.trackSeed = Math.floor(Math.random() * 1000000000);
+    state.previewCache = null;
+    await refreshAll();
+    setDefaultForm();
+  } catch (e) {
+    if (e && e.dailyLock) {
+      render();
+      await modal('今日已上传', [e.message, '上传按钮已锁定，明天再来。'], '知道了');
+    } else if (e && e.cancelled) {
+      await modal('上传已取消', [e.message], '知道了');
+    } else {
+      const extra = (e && e.kind === 'cors')
+        ? '跨域被拦截：请用 serve.bat 本地打开，或在“连接与诊断”里把接口地址改成 /__proxy。'
+        : ((e && (e.kind === 'config' || e.kind === 'http'))
+          ? '接口可能已变更：打开“连接与诊断”，检查接口地址与签名策略后重新自检。'
+          : '如果提示不在时段或次数超限，请按提示调整后再试。');
+      await modal('上传失败', [e.message || '未知错误', extra], '知道了');
+    }
+  } finally {
+    state.busy = false;
+    setUploadBusy(false);
+  }
+}
+
+/* ============================== 连接与诊断 ============================== */
+
+function updateApiUi() {
+  const tag = $('apiTag');
+  const signerTag = $('signerTag');
+  if (tag) tag.textContent = apiBaseLabel();
+  if (signerTag) signerTag.textContent = state.api.signer;
+  const baseInput = $('apiBase');
+  const proxyInput = $('apiProxy');
+  const signerSelect = $('signer');
+  if (baseInput && document.activeElement !== baseInput) {
+    baseInput.value = state.api.base === DEFAULT_API_BASE ? '' : state.api.base;
+    baseInput.placeholder = DEFAULT_API_BASE;
+  }
+  if (proxyInput && document.activeElement !== proxyInput) proxyInput.value = state.api.proxy;
+  if (signerSelect && document.activeElement !== signerSelect) {
+    signerSelect.value = state.api.signerLocked ? state.api.signer : 'auto';
+  }
+  const msg = $('diagMsg');
+  if (msg && state.api.rejectedBase) {
+    msg.className = 'msg error';
+    msg.textContent = '已拒绝不安全的接口地址「' + state.api.rejectedBase +
+      '」：只允许学校域名或本站同源代理，否则账号密码会被发到别处。';
+    state.api.rejectedBase = '';
+  }
+}
+
+async function doDiag() {
+  const msg = $('diagMsg');
+  if (!msg) return;
+  msg.className = 'msg';
+  msg.textContent = '正在自检…';
+  const t0 = Date.now();
+  try {
+    const r = await api(EP.semester, undefined, { retry: false, timeout: 10000 });
+    const ms = Date.now() - t0;
+    if (apiOk(r)) {
+      state.api.health = { ok: true, ms: ms, at: new Date() };
+      msg.className = 'msg ok';
+      msg.textContent = '连接正常（' + ms + ' ms）：' + apiBaseLabel() +
+        ' · 签名 ' + state.api.signer + ' · ' + (r.data && r.data.semesterName ? r.data.semesterName : '当前学期');
+    } else {
+      state.api.health = { ok: false, ms: ms, at: new Date(), msg: apiMsg(r) };
+      msg.className = 'msg error';
+      msg.textContent = '服务器有响应但业务失败：' + apiMsg(r) + '（签名策略可能不对）';
+    }
+  } catch (e) {
+    state.api.health = { ok: false, ms: Date.now() - t0, at: new Date(), msg: e.message };
+    msg.className = 'msg error';
+    msg.textContent = userFacingError(e);
+  }
+  updateApiUi();
+}
+
+async function saveApiConfig() {
+  const baseRaw = ($('apiBase').value || '').trim();
+  const proxyRaw = ($('apiProxy').value || '').trim();
+  const signerVal = $('signer').value;
+  try {
+    if (baseRaw) localStorage.setItem(LS_API_BASE, baseRaw);
+    else localStorage.removeItem(LS_API_BASE);
+    if (proxyRaw) localStorage.setItem(LS_API_PROXY, proxyRaw);
+    else localStorage.removeItem(LS_API_PROXY);
+    if (signerVal === 'auto') {
+      localStorage.removeItem(LS_SIGNER + '_manual');
+      state.api.signerLocked = false;
+    } else {
+      localStorage.setItem(LS_SIGNER, signerVal);
+      localStorage.setItem(LS_SIGNER + '_manual', '1');
+      state.api.signer = signerVal;
+      state.api.signerLocked = true;
+    }
+  } catch (e) { /* ignore */ }
+  loadApiConfig();
+  state.api.lastError = null;
+  updateApiUi();
+  await doDiag();
+}
+
+async function resetApiConfig() {
+  try {
+    localStorage.removeItem(LS_API_BASE);
+    localStorage.removeItem(LS_API_PROXY);
+    localStorage.removeItem(LS_SIGNER);
+    localStorage.removeItem(LS_SIGNER + '_manual');
+  } catch (e) { /* ignore */ }
+  state.api.signer = 'v1';
+  state.api.signerLocked = false;
+  loadApiConfig();
+  updateApiUi();
+  await doDiag();
+}
+
+async function testServer() {
+  const msg = $('loginMsg');
+  msg.className = 'msg';
+  msg.textContent = '正在连接…';
+  try {
+    const r = await api(EP.semester);
+    if (apiOk(r) && r.data) {
+      msg.className = 'msg ok';
+      msg.textContent = '连接正常（' + apiBaseLabel() + ' · 签名 ' + state.api.signer + '）：' +
+        (r.data.semesterName || '当前学期') +
+        '（' + (r.data.dateBegin || '') + ' ~ ' + (r.data.dateEnd || '') + '）';
+    } else {
+      msg.className = 'msg error';
+      msg.textContent = '服务器返回：' + apiMsg(r);
+    }
+  } catch (e) {
+    msg.className = 'msg error';
+    msg.textContent = userFacingError(e);
+  }
+  updateApiUi();
+}
+
+async function doLogout() {
+  const ok = await modal('退出登录', ['将清除本机保存的账号信息和表单状态。'], '退出', '取消');
+  if (!ok) return;
+  if (state.recording) stopRecord();
+  localStorage.removeItem(LS_USER);
+  localStorage.removeItem(LS_UPLOADED);
+  clearPlanCache();
+  closeRoutePlanner();
+  if (state.plan.map) {
+    try { state.plan.map.remove(); } catch (e) { /* ignore */ }
+    state.plan.map = null;
+  }
+  state.plan.checkpoints = [];
+  state.plan.parts = [];
+  resetPlanHistory();
+  state.plannedRoute = null;
+  $('km').readOnly = false;
+  updatePlanStatus();
+  state.user = null;
+  state.cfg = null;
+  state.records = [];
+  state.termKm = null;
+  state.runCnt = null;
+  state.recorded = null;
+  state.trackMode = 'sim';
+  state.formReady = false;
+  $('userChip').textContent = '';
+  $('password').value = '';
+  $('recordLive').textContent = '';
+  $('btnFillRecorded').disabled = true;
+  applyTrackMode();
+  showLogin();
+  toast('已退出登录');
+}
+
+function showLogin() {
+  $('loginView').classList.remove('hidden');
+  $('appView').classList.add('hidden');
+}
+function showApp() {
+  $('loginView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  render();
+  drawPreviewSoon();
+}
+
+/* ============================== 弹窗 / 提示 ============================== */
+
+let toastTimer = null;
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function modal(title, lines, okText, cancelText) {
+  return new Promise((resolve) => {
+    const back = $('modal');
+    $('modalTitle').textContent = title;
+    $('modalBody').innerHTML = (lines || []).map((l) => '<p>' + esc(l) + '</p>').join('');
+    const ok = $('modalOk');
+    const cancel = $('modalCancel');
+    ok.disabled = false;
+    ok.textContent = okText || '确定';
+    if (cancelText) {
+      cancel.textContent = cancelText;
+      cancel.classList.remove('hidden');
+    } else {
+      cancel.classList.add('hidden');
+    }
+    back.classList.remove('hidden');
+
+    function close(val) {
+      back.classList.add('hidden');
+      ok.onclick = null;
+      cancel.onclick = null;
+      back.onclick = null;
+      resolve(val);
+    }
+    ok.onclick = () => close(true);
+    cancel.onclick = () => close(false);
+    back.onclick = (e) => { if (e.target === back && cancelText) close(false); };
+  });
+}
+
+function showDisclaimer() {
+  if (sessionStorage.getItem(LS_DISCLAIMER) === '1') return Promise.resolve();
+  return new Promise((resolve) => {
+    const back = $('modal');
+    $('modalTitle').textContent = '免责声明';
+    $('modalBody').innerHTML = [
+      '本软件仅供学习、技术研究与交流参考，请勿用于任何非法用途。',
+      '使用本软件可能违反学校体育管理规定，产生的一切后果由使用者自行承担。',
+      '继续使用即表示你已阅读并同意以上内容。'
+    ].map((l) => '<p>' + esc(l) + '</p>').join('');
+    const ok = $('modalOk');
+    const cancel = $('modalCancel');
+    cancel.classList.add('hidden');
+    cancel.onclick = null;
+    back.classList.remove('hidden');
+    back.onclick = null;
+
+    let left = 5;
+    ok.disabled = true;
+    ok.textContent = '请阅读 ' + left + ' 秒';
+    const timer = setInterval(() => {
+      left -= 1;
+      if (left > 0) {
+        ok.textContent = '请阅读 ' + left + ' 秒';
+      } else {
+        clearInterval(timer);
+        ok.disabled = false;
+        ok.textContent = '我已阅读并同意';
+      }
+    }, 1000);
+    ok.onclick = () => {
+      if (ok.disabled) return;
+      clearInterval(timer);
+      sessionStorage.setItem(LS_DISCLAIMER, '1');
+      back.classList.add('hidden');
+      ok.onclick = null;
+      resolve();
+    };
+  });
+}
+
+function showWelcome() {
+  if (sessionStorage.getItem(LS_WELCOME) === '1') return Promise.resolve(false);
+  sessionStorage.setItem(LS_WELCOME, '1');
+  return modal('Who is Dickman? Dick On Top', [
+    '使用方法：',
+    '1. 用学号和密码登录；',
+    '2. 选择公里数，填写用时或配速，三者自动换算；',
+    '3. 点“开始跑步”可获取本次随机打卡点，在校园地图上按住拖动、用画笔手绘路线，必须经过所有打卡点；右下角可切换画笔 / 移动地图。',
+    '4. 每天只能上传 1 次（服务器硬性限制），成功一次后按钮锁定到明天；',
+    '5. 单次上限 6 公里，配速需在 3:00–9:00 /公里；',
+    '6. 不规划路线时仍可使用默认模拟轨迹或记录真实 GPS 轨迹；',
+    '7. 上传时段 05:30–22:30，请在时段内操作；',
+    '8. 网页版没有更新检测，可以添加到 iPhone 主屏幕使用。'
+  ], '开始使用').then(() => true);
+}
+
+/* ============================== 事件绑定 / 初始化 ============================== */
+
+function bindEvents() {
+  $('btnLogin').addEventListener('click', doLogin);
+  $('btnTest').addEventListener('click', testServer);
+  $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+  $('account').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('password').focus(); });
+
+  $('km').addEventListener('input', onKmInput);
+  $('time').addEventListener('input', onTimeInput);
+  $('pace').addEventListener('input', onPaceInput);
+  $('endTime').addEventListener('change', updateHint);
+  $('campus').addEventListener('change', () => {
+    state.previewCache = null;
+    const hadPlan = !!state.plannedRoute;
+    // 先让所有在飞的旧结果作废，再把"当前校区"改掉。
+    // 这样即使旧回调现在才回来，planOpCurrent 也会因为序号/校区不符而丢弃。
+    newPlanOp();
+    state.plan.campus = Number($('campus').value) || 1;
+    state.plan.loading = false;
+    state.plan.loadToken = null;
+    setRouteLoading(false);
+    if (state.plan.active) closeRoutePlanner();
+    if (state.plan.map) {
+      try { state.plan.map.remove(); } catch (e) { /* ignore */ }
+      state.plan.map = null;
+      state.plan.routeLayer = null;
+      state.plan.cpLayer = [];
+      state.plan.handleLayer = [];
+      state.plan.imageLayer = null;
+    }
+    if (state.plannedRoute) clearPlannedRoute(false);
+    // 换校区后旧校区的打卡点、草稿、路网全部作废
+    state.plan.checkpoints = [];
+    state.plan.parts = [];
+    resetPlanHistory();
+    state.plan.roadGrid = null;
+    state.plan.mapCampus = 0;
+    clearPlanCache();
+    if (hadPlan) toast('校区已切换，手绘路线已清空');
+    applyTrackMode();
+    updateHint();
+    updateTrackStatus();
+    drawPreviewSoon();
+  });
+
+  document.querySelectorAll('.quick button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.trackMode === 'plan' && state.plannedRoute) {
+        toast('正在使用手绘路线，先点“清除手绘路线”再改公里数');
+        return;
+      }
+      const v = btn.getAttribute('data-km');
+      const l = limits();
+      const remain = Math.max(0, DAILY_LIMIT - todayMeters());
+      let km;
+      if (v === 'fill') km = Math.min(remain, l.max) / 1000;
+      else km = parseFloat(v) || 0;
+      $('km').value = km.toFixed(2);
+      onKmInput();
+      toast('已填入 ' + km.toFixed(2) + ' 公里');
+    });
+  });
+
+  $('btnStartRun').addEventListener('click', openRoutePlanner);
+  $('btnClearPlan').addEventListener('click', () => clearPlannedRoute(true));
+  $('routeClose').addEventListener('click', closeRoutePlanner);
+  $('routeUndo').addEventListener('click', undoRoutePoint);
+  $('routeRedo').addEventListener('click', redoRoutePoint);
+  $('routeSnap').addEventListener('change', (e) => {
+    state.plan.snap = !!e.target.checked;
+    savePlanCacheSoon();
+  });
+  $('routeClear').addEventListener('click', clearRoutePoints);
+  $('routeAuto').addEventListener('click', autoConnectCheckpoints);
+  $('routeDone').addEventListener('click', finishPlan);
+  $('routePen').addEventListener('click', () => {
+    setPen(!state.plan.pen);
+    toast(state.plan.pen ? '画笔已开启，按住地图拖动即可画线' : '已切换到移动 / 编辑：可拖动地图、拖控制点改线、双击控制点删点');
+  });
+  bindRouteDrawing();
+
+  $('btnGeo').addEventListener('click', locate);
+  $('btnRecord').addEventListener('click', toggleRecord);
+  $('btnFillRecorded').addEventListener('click', fillRecorded);
+  document.querySelectorAll('input[name="trackMode"]').forEach((radio) => {
+    radio.addEventListener('change', (e) => {
+      if (!e.target.checked) return;
+      setTrackMode(e.target.value);
+    });
+  });
+
+  $('btnUpload').addEventListener('click', doUpload);
+  $('btnLogout').addEventListener('click', doLogout);
+  if ($('btnSaveApi')) $('btnSaveApi').addEventListener('click', saveApiConfig);
+  if ($('btnResetApi')) $('btnResetApi').addEventListener('click', resetApiConfig);
+
+  window.addEventListener('resize', drawPreviewSoon);
+  window.addEventListener('orientationchange', drawPreviewSoon);
+}
+
+function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+async function init() {
+  loadApiConfig();
+  bindEvents();
+  updateApiUi();
+  applyTrackMode();
+
+  const lastAccount = localStorage.getItem(LS_ACCOUNT);
+  if (lastAccount) $('account').value = lastAccount;
+
+  const saved = localStorage.getItem(LS_USER);
+  if (saved) {
+    try { state.user = JSON.parse(saved); } catch (e) { state.user = null; }
+  }
+
+  await showDisclaimer();
+
+  if (state.user && state.user.id) {
+    showApp();
+    try {
+      await refreshAll();
+      if (!state.formReady) { setDefaultForm(); state.formReady = true; }
+      restorePlannedRoute();
+    } catch (e) {
+      setBanner(e.message || '数据加载失败');
+    }
+  } else {
+    showLogin();
+  }
+
+  await showWelcome();
+  await maybeShowDayLockModal();
+  registerSW();
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
