@@ -27,10 +27,10 @@
 如果这个项目对你有帮助，欢迎自愿赞赏，感谢支持喵。
 
 <p align="center">
-  <img src="赞赏码/453c8a37e578ae7f761caa57a9fc61eb.jpg" alt="赞赏码" width="320">
+  <img src="赞赏码/1185dd8695e7409f10b9cea9c2f9085d.jpg" alt="赞赏码" width="320">
 </p>
 
-## 稳定性设计（接口会变，页面不慌）
+## 稳定性设计
 
 学校接口一变，页面直接报废是这套东西最大的风险，所以做了几层缓冲：
 
@@ -152,7 +152,7 @@ node tests/test.js
 - 东校区底图中心 118.041 在扩展校准范围内，且能从中心走进 OSM 校园核心；
 - 扩展区路格代价高于校园核心，A* 优先走校内。
 
-## 方式一：本地局域网（最快，先试用）
+## 方式一：本地局域网
 
 1. 双击 `serve.bat`（会自动找 Python，并自动避开被占用的端口）；
 2. 启动成功后浏览器会自动打开页面，地址以窗口里打印的为准，比如 `http://localhost:8080`
@@ -173,7 +173,7 @@ node tests/test.js
 [Python 3](https://www.python.org/downloads/) 并勾选 `Add python.exe to PATH`，
 然后重新打开 serve.bat。不要用 Microsoft Store 的 python 假别名。
 
-## 方式二：Netlify Drop（推荐，免费 HTTPS）
+## 方式二：Netlify Drop
 
 1. 打开 https://app.netlify.com/drop
 2. 把整个 `web` 文件夹（或 `DickOnTop网页版.zip`）拖进去；
