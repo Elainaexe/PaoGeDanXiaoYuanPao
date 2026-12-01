@@ -1,4 +1,4 @@
-const CACHE = 'dickontop-v26';
+const CACHE = 'dickontop-v30';
 const ASSETS = [
   './',
   './index.html',

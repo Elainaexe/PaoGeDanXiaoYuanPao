@@ -539,7 +539,7 @@
 
 /* ============================== 基础配置 ============================== */
 
-const APP_VERSION = '26';
+const APP_VERSION = '30';
 const DEFAULT_API_BASE = 'https://sports2.sdut.edu.cn';
 const DAILY_LIMIT = 6000; // 米，每日上限 6 公里
 const LS_USER = 'dickontop_user_v1';
@@ -2209,9 +2209,22 @@ function autoConnectCheckpoints() {
       return;
     }
     var route = null;
+    var openUsed = false;
     // 只有校准格网才允许自动规划；旧的像素分类格网允许"越野"，
     // 用它算出来的线看起来成功，实际可能穿楼，所以不拿它冒充沿路路线。
-    if (grid && grid.strict) route = Road.routeThrough(grid, order, true);
+    if (grid && grid.strict) {
+      route = Road.routeThrough(grid, order, true);
+      // 闭环要额外走回起点。如果闭环超上限，试一次不闭环；
+      // 仍然经过全部打卡点，但能省掉回程，避免"明明只差一点却超限"。
+      if (route && order.length >= 2 && Geo.routeMeters(route) > limits().max) {
+        var openRoute = Road.routeThrough(grid, order, false);
+        if (openRoute && openRoute.length >= 2 &&
+            Geo.routeMeters(openRoute) < Geo.routeMeters(route)) {
+          route = openRoute;
+          openUsed = true;
+        }
+      }
+    }
     if (!route) {
       // 不把"直线连一圈"写进画布：那会被后面的「完成」当成正常路线，
       // 最后只剩一句很容易被忽略的提示。保留用户当前手绘内容，明确要求手动画。
@@ -2223,7 +2236,9 @@ function autoConnectCheckpoints() {
     pushPlanHistory();          // 自动经过也能撤销回原来的手绘
     state.plan.parts = [route];
     renderRoute();
-    routeHint('已沿道路连成闭环。可以切到「移动 / 编辑」拖动控制点微调，或直接点「完成」。', 'ok');
+    routeHint(openUsed
+      ? '闭环会超过单次上限，已改成不闭环路线（仍经过全部打卡点）。可以点「完成」再试。'
+      : '已沿道路连成闭环。可以切到「移动 / 编辑」拖动控制点微调，或直接点「完成」。', 'ok');
   });
 }
 
@@ -2417,7 +2432,17 @@ function finishPlan() {
       return;
     }
     if (meters > l.max) {
-      routeHint('合并后 ' + fmtKm(meters) + ' 公里，超过单次上限 ' + fmtKm(l.max) + ' 公里，需要缩短。', 'err');
+      var drawnMeters = Math.round(Geo.partsMeters(finalParts));
+      var addedMeters = Math.round(mergedInfo.added);
+      var extraText = addedMeters >= 5
+        ? '（手绘约 ' + fmtKm(drawnMeters) + ' 公里 + 笔间按道路补 ' + fmtKm(addedMeters) + ' 公里）'
+        : '';
+      var roadHint = addedMeters > Math.max(300, drawnMeters * 0.15)
+        ? ' 连接段占比偏大，可能是该区域路网缺口导致绕远，先检查路网再重画。'
+        : ' 可以先删掉绕远的那一段，或关闭吸附后检查是不是路网缺口。';
+      routeHint('合并后 ' + fmtKm(meters) + ' 公里' + extraText +
+        '，超过单次上限 ' + fmtKm(l.max) + ' 公里，超出 ' + fmtKm(meters - l.max) + ' 公里。' + roadHint, 'err');
+      toast('超过单次上限 ' + fmtKm(meters - l.max) + ' 公里');
       return;
     }
 

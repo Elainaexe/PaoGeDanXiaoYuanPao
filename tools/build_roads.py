@@ -78,6 +78,21 @@ EXTENDED_POLYGONS = {
     ],
 }
 
+# 实际 11/12 舍在底图东侧、OSM 校园东北角外（约 118.0045–118.0095 /
+# 36.8118–36.8162，按用户圈出的实际楼区叠图定位）。OSM 东边界只到 118.0047，
+# 底图裁剪时这一带被切掉，开启吸附后就全是不可走格。
+# 核心仍是 OSM 校园，扩展区代价更高，只用于把宿舍和校园主路网接起来。
+EXTRA_ROAD_POLYGONS = {
+    1: [[
+        (36.8118, 118.0045),
+        (36.8162, 118.0045),
+        (36.8162, 118.0095),
+        (36.8118, 118.0095),
+        (36.8118, 118.0045),
+    ]],
+    2: [],
+}
+
 CELL_PX = 4          # 每个格子 4px（约 2.5m），足够保住 2px 的细路
 ROAD_COLOR_MIN = 250  # 高德路面几乎是纯白；底图空地是 248/248/240，不能一起收
 YELLOW_ROAD_MIN = 190
@@ -213,6 +228,90 @@ def largest_component(cells):
     return best, best_pts
 
 
+def components(cells):
+    h, w = cells.shape
+    seen = np.zeros_like(cells, dtype=bool)
+    out = []
+    for y in range(h):
+        for x in range(w):
+            if not cells[y, x] or seen[y, x]:
+                continue
+            stack = [(x, y)]
+            seen[y, x] = True
+            pts = []
+            while stack:
+                cx, cy = stack.pop()
+                pts.append((cx, cy))
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = cx + dx, cy + dy
+                    if 0 <= nx < w and 0 <= ny < h and cells[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((nx, ny))
+            out.append(pts)
+    return out
+
+
+def draw_line(cells, a, b):
+    # 用 4 邻接折线，不要用只做 8 邻接的 Bresenham 斜线：
+    # 斜着相邻的两格在组件 BFS（4 邻接）里仍然是断开的。
+    x0, y0 = a
+    x1, y1 = b
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    while x0 != x1 or y0 != y1:
+        if x0 != x1:
+            x0 += sx
+            cells[y0, x0] = 1
+        if y0 != y1:
+            y0 += sy
+            cells[y0, x0] = 1
+    cells[y0, x0] = 1
+
+
+def nearest_pair(a, b, step=3):
+    # 全程用距离平方比较；最后再开方返回，避免“平方和普通距离混比”
+    best_d2 = float("inf")
+    best_a = None
+    best_b = None
+    for ax, ay in a[::step]:
+        for bx, by in b[::step]:
+            d2 = (ax - bx) ** 2 + (ay - by) ** 2
+            if d2 < best_d2:
+                best_d2 = d2
+                best_a = (ax, ay)
+                best_b = (bx, by)
+    return (best_d2 ** 0.5, best_a, best_b)
+
+
+def keep_extra_components(cells, keep_mask, min_size=800, max_bridge=30):
+    """保留主校园路网 + 与扩展区相交的大组件，并在最近处补一条短连接线。
+    实际宿舍区在 OSM 多边形边界外，底图路网和校园主网之间可能有缺口；
+    不补这条线，最大连通块会只保留校园、把宿舍区整个丢掉。"""
+    comps = components(cells)
+    if not comps:
+        return cells
+    comps.sort(key=len, reverse=True)
+    main = comps[0]
+    selected = [main]
+    for p in comps[1:]:
+        if len(p) < min_size:
+            continue
+        if any(keep_mask[y, x] for x, y in p[::2]):
+            selected.append(p)
+    out = np.zeros_like(cells)
+    for p in selected:
+        for x, y in p:
+            out[y, x] = 1
+    for p in selected[1:]:
+        dist, pa, pb = nearest_pair(main, p)
+        if dist <= max_bridge:
+            draw_line(out, pa, pb)
+            print(f"  连接扩展区路网：{pa} -> {pb}（{dist:.1f} 格）")
+        else:
+            print(f"  警告：扩展区组件距主路网 {dist:.1f} 格，超过 {max_bridge} 格，未连接")
+    return out
+
+
 def pack_mask(cells):
     flat = cells.reshape(-1).astype(np.uint8)
     packed = np.packbits(flat, bitorder="little")
@@ -252,34 +351,41 @@ def main():
         width, height = img.size
         print(f"\n== 校区 {cid} {meta['name']} {width}x{height} ==")
 
-        mask = road_mask(img)
-        print("  初筛路面像素 %.1f%%" % (100.0 * mask.mean()))
-        mask = remove_building_blobs(mask)
-        print("  去成片白色后 %.1f%%" % (100.0 * mask.mean()))
-        core_mask = clip_to_polygon(mask, meta, CAMPUS_POLYGONS[cid], width, height)
-        mask = clip_to_polygon(mask, meta, EXTENDED_POLYGONS[cid], width, height)
+        road_pixels = remove_building_blobs(road_mask(img))
+        print("  去成片白色后 %.1f%%" % (100.0 * road_pixels.mean()))
+        core_mask = clip_to_polygon(road_pixels, meta, CAMPUS_POLYGONS[cid], width, height)
+        mask = clip_to_polygon(road_pixels, meta, EXTENDED_POLYGONS[cid], width, height)
+        extra_mask = np.zeros_like(mask)
+        for poly in EXTRA_ROAD_POLYGONS.get(cid, []):
+            extra_mask = extra_mask | clip_to_polygon(road_pixels, meta, poly, width, height)
+        mask = mask | extra_mask
         print("  裁到校准边界后 %.1f%%（其中校园核心 %.1f%%）" % (
             100.0 * mask.mean(), 100.0 * core_mask.mean()))
 
         cells = downsample_cells(mask, CELL_PX)
         cells = clean_cells(cells)
-        comp, pts = largest_component(cells)
-        # 只保留最大连通块：小碎片会让吸附点落到一条死路上，A* 必然失败。
-        # 校园里真正连不到主路网的独立场地，本来也不该参与"自动经过"。
-        if pts:
-            main = np.zeros_like(cells)
-            for px, py in pts:
-                main[py, px] = 1
-            cells = main
+        extra_cells = downsample_cells(extra_mask, CELL_PX)
+        if extra_cells.any():
+            cells = keep_extra_components(cells, extra_cells)
+            comp = int(cells.sum())
+            pts = None
+        else:
+            comp, pts = largest_component(cells)
+            # 只保留最大连通块：小碎片会让吸附点落到一条死路上，A* 必然失败。
+            # 校园里真正连不到主路网的独立场地，本来也不该参与"自动经过"。
+            if pts:
+                main = np.zeros_like(cells)
+                for px, py in pts:
+                    main[py, px] = 1
+                cells = main
         core_cells = downsample_cells(core_mask, CELL_PX)
         core_cells = (core_cells & cells).astype(np.uint8)
-        if EXTENDED_POLYGONS[cid] == CAMPUS_POLYGONS[cid]:
+        if EXTENDED_POLYGONS[cid] == CAMPUS_POLYGONS[cid] and not EXTRA_ROAD_POLYGONS.get(cid):
             core_cells = cells.copy()
-        print(f"  格子 {cells.shape[1]}x{cells.shape[0]}，可走 {int(cells.sum())}，最大连通块 {comp}，核心 {int(core_cells.sum())}")
-        if pts:
-            xs = [p[0] for p in pts]
-            ys = [p[1] for p in pts]
-            print(f"  连通块范围 x[{min(xs)},{max(xs)}] y[{min(ys)},{max(ys)}]")
+        print(f"  格子 {cells.shape[1]}x{cells.shape[0]}，可走 {int(cells.sum())}，主连通块 {comp}，核心 {int(core_cells.sum())}")
+        ys, xs = np.nonzero(cells)
+        if len(xs):
+            print(f"  连通块范围 x[{xs.min()},{xs.max()}] y[{ys.min()},{ys.max()}]")
 
         if args.ascii:
             print("  --- 预览（# 密，+ 稀）---")
@@ -289,6 +395,8 @@ def main():
             "width": int(cells.shape[1]),
             "height": int(cells.shape[0]),
             "polygon": [[round(lat, 7), round(lng, 7)] for lat, lng in EXTENDED_POLYGONS[cid]],
+            "extraPolygons": [[[round(lat, 7), round(lng, 7)] for lat, lng in poly]
+                              for poly in EXTRA_ROAD_POLYGONS.get(cid, [])],
             "corePolygon": [[round(lat, 7), round(lng, 7)] for lat, lng in CAMPUS_POLYGONS[cid]],
             "mask": pack_mask(cells),
             "core": pack_mask(core_cells),

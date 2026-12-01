@@ -518,6 +518,23 @@ console.log('\n== 真实校准路网文件 ==');
         { lat: 36.8119, lng: 118.0335 });
       ok(!!fromCenter, '东校区底图中心能走进校园核心', fromCenter ? fromCenter.length : 0);
     }
+
+    if (cid === '1') {
+      // 实际 11/12 舍在底图东侧、OSM 校园东北角外。
+      // 这里用用户叠图圈出的宿舍区范围做回归，不再用城市吧那组偏北的坐标。
+      var dormA = { lat: 36.8138, lng: 118.0065 };
+      var dormB = { lat: 36.8138, lng: 118.0080 };
+      var dormCenter = { lat: 36.8141, lng: 118.0073 };
+      var ca = g.toCell(dormA);
+      var cb = g.toCell(dormB);
+      var cc2 = g.toCell(dormCenter);
+      ok(Road.nearestRoadCell(g, ca.x, ca.y, 12) >= 0, '西校区实际宿舍区西侧有可走路格');
+      ok(Road.nearestRoadCell(g, cb.x, cb.y, 12) >= 0, '西校区实际宿舍区东侧有可走路格');
+      ok(Road.nearestRoadCell(g, cc2.x, cc2.y, 12) >= 0, '西校区实际宿舍区中心有可走路格');
+      ok(!!Road.routePair(g, dormA, dormB), '实际宿舍区内部能规划路线');
+      ok(!!Road.routePair(g, { lat: center.centerLat, lng: center.centerLng }, dormCenter),
+        '校园主路网能走到实际宿舍区');
+    }
   });
 }
 
