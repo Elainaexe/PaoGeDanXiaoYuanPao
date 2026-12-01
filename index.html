@@ -527,6 +527,7 @@
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/geo.js"></script>
+<script src="js/checkpoints.js"></script>
 <script src="js/plan-edit.js"></script>
 <script src="js/plan-op.js"></script>
 <script src="js/api-policy.js"></script>
@@ -538,7 +539,7 @@
 
 /* ============================== 基础配置 ============================== */
 
-const APP_VERSION = '22';
+const APP_VERSION = '26';
 const DEFAULT_API_BASE = 'https://sports2.sdut.edu.cn';
 const DAILY_LIMIT = 6000; // 米，每日上限 6 公里
 const LS_USER = 'dickontop_user_v1';
@@ -657,6 +658,10 @@ const state = {
     campus: 0,
     mapCampus: 0,         // 当前地图实例对应哪个校区（切换校区必须重建，否则底图错位）
     checkpoints: [],
+    checkpointState: 'idle', // idle / loading / ready / empty / error
+    checkpointError: '',    // 最近一次取点失败原因；只在 error 状态展示
+    checkpointDate: '',     // 打卡点属于哪一天；跨天后必须重新取
+    checkpointFetchSeq: 0,  // 路线规划/上传前取点共用的请求序号；后发起者赢
     parts: [],            // 每一笔是一条连续折线；笔与笔之间不算路、不计里程
     history: [],          // 撤销历史：每次改动前的 parts 快照（画一笔、拖点、删点、清空、自动经过）
     future: [],           // 重做历史：undo 时压入当前快照，redo 时取回
@@ -1186,9 +1191,10 @@ function uploadedTodayLocal() {
 function todayUploadCount() {
   return Math.max(todayRecords().length, uploadedTodayLocal() ? 1 : 0);
 }
-function markUploadedToday() {
-  if (!state.user || !state.user.id) return;
-  localStorage.setItem(LS_UPLOADED, state.user.id + ':' + ymdDash(new Date()));
+function markUploadedToday(userId) {
+  const id = userId != null ? userId : (state.user && state.user.id);
+  if (!id) return;
+  localStorage.setItem(LS_UPLOADED, id + ':' + ymdDash(new Date()));
 }
 async function refreshAll() {
   setBanner('');
@@ -1286,6 +1292,11 @@ function updateHint() {
 
   if (count < c.dayCntUp && remain <= 0) {
     lines.push('<div class="line err">今日里程额度已用完，明天再试。</div>');
+  }
+
+  if (count < c.dayCntUp) {
+    var gate = checkpointGate();
+    if (!gate.ok) lines.push('<div class="line warn">' + esc(gate.message) + '</div>');
   }
 
   if (!nowInWindow(c)) {
@@ -1517,11 +1528,25 @@ function loadPlanCache() {
     }
 
     const appliedParts = cleanParts(p.applied && p.applied.parts);
+    const rawCheckpoints = Array.isArray(p.checkpoints) ? p.checkpoints : [];
+    const normalizedCheckpoints = Checkpoints.normalize(rawCheckpoints);
+    const checkpoints = normalizedCheckpoints || [];
+    var today = ymdDash(new Date());
+    var cpDate = p.checkpointDate || '';
+    var fresh = Checkpoints.isFresh({
+      checkpointState: p.checkpointState,
+      checkpointDate: cpDate,
+      checkpoints: checkpoints
+    }, today);
     return {
       userId: p.userId,
       date: p.date,
       campus: Number(p.campus) || 1,
-      checkpoints: Array.isArray(p.checkpoints) ? p.checkpoints : [],
+      checkpoints: checkpoints,
+      // 兼容旧缓存：没有 checkpointDate 就重新取，不能把昨天的点标成今天 ready
+      checkpointState: fresh ? 'ready' : (p.checkpointState === 'error' ? 'error' : 'idle'),
+      checkpointError: p.checkpointError || '',
+      checkpointDate: cpDate,
       draft: { parts: draftParts, snap: !!(p.draft && p.draft.snap) },
       applied: Geo.flattenParts(appliedParts).length >= 2 ? {
         parts: appliedParts,
@@ -1549,8 +1574,11 @@ function savePlanCache() {
     date: ymdDash(new Date()),
     campus: state.plan.campus || Number($('campus').value) || 1,
     checkpoints: state.plan.checkpoints.map((c) => ({
-      id: c.id, lat: c.lat, lng: c.lng, isPass: !!c.isPass
+      id: c.id, lat: c.lat, lng: c.lng, isPass: Checkpoints.parseBool(c.isPass)
     })),
+    checkpointState: state.plan.checkpointState || 'idle',
+    checkpointError: state.plan.checkpointError || '',
+    checkpointDate: state.plan.checkpointDate || '',
     draft: { parts: parts, snap: !!state.plan.snap },
     applied: applied
   };
@@ -1645,8 +1673,33 @@ function checkpointCovered(cp, parts) {
   return checkpointMinMeters(cp, parts) <= CHECKPOINT_RADIUS;
 }
 
+function markCheckpointState(st, error) {
+  state.plan.checkpointState = st;
+  state.plan.checkpointError = error || '';
+  // loading 期间保留原来的日期，关闭面板时才能判断"旧点还能不能退回 ready"
+  if (st === 'ready') state.plan.checkpointDate = ymdDash(new Date());
+  else if (st !== 'loading') state.plan.checkpointDate = '';
+}
+
+/* 请求被关闭/作废时，别让状态永远卡在 loading：
+   有当天旧点就退回 ready，没有就回 idle。 */
+function settleCheckpointLoading() {
+  Checkpoints.settle(state.plan, ymdDash(new Date()));
+}
+
+function checkpointGate() {
+  // 打卡点必须是"今天取的、拿到非空列表"才算 ready。
+  // 旧缓存没有 checkpointDate，或者跨天后日期对不上，一律作废。
+  if (state.plan.checkpointState === 'ready' &&
+      !Checkpoints.isFresh(state.plan, ymdDash(new Date()))) {
+    state.plan.checkpoints = [];
+    markCheckpointState('idle', '打卡点已过期，请重新获取');
+  }
+  return Checkpoints.status(state.plan);
+}
+
 function requiredCheckpoints() {
-  return state.plan.checkpoints.filter(function (c) { return !c.isPass; });
+  return Checkpoints.required(state.plan.checkpoints);
 }
 
 function makeCpIcon(n, ok, isPass) {
@@ -2129,9 +2182,15 @@ function autoConnectCheckpoints() {
     routeHint('校准路网还在加载，稍等一下再点「自动经过」。', 'warn');
     return;
   }
+  var gate = checkpointGate();
+  if (!gate.ok) {
+    routeHint(gate.message, 'err');
+    toast(gate.message);
+    return;
+  }
   var all = state.plan.checkpoints.slice();
   if (!all.length) {
-    routeHint('服务器没有下发打卡点，可以直接关闭后使用模拟轨迹。', 'warn');
+    routeHint('没有可用的打卡点，不能自动规划；请重新获取打卡点。', 'err');
     return;
   }
   var required = requiredCheckpoints();
@@ -2144,6 +2203,11 @@ function autoConnectCheckpoints() {
   ensureRoadGrid().then(function (grid) {
     // 等到结果时可能已经切校区/关面板/又点了一次自动经过
     if (!planOpCurrent(token, campus)) return;
+    var gateNow = checkpointGate();
+    if (!gateNow.ok) {
+      routeHint(gateNow.message, 'err');
+      return;
+    }
     var route = null;
     // 只有校准格网才允许自动规划；旧的像素分类格网允许"越野"，
     // 用它算出来的线看起来成功，实际可能穿楼，所以不拿它冒充沿路路线。
@@ -2248,6 +2312,12 @@ function finishPlan() {
     routeHint('校准路网还在加载，稍等一下再点「完成」。', 'warn');
     return;
   }
+  var gate = checkpointGate();
+  if (!gate.ok) {
+    routeHint(gate.message, 'err');
+    toast(gate.message);
+    return;
+  }
   if (state.plan.drawing) endPlanStroke();
   var parts = state.plan.parts.filter(function (p) { return p.length >= 2; });
   if (!parts.length) {
@@ -2268,6 +2338,13 @@ function finishPlan() {
   ensureRoadGrid().then(async function (grid) {
     // 合并期间切校区或关面板：丢弃这次结果，绝不写进新校区状态
     if (!planOpCurrent(token, campus)) return;
+    var gateNow = checkpointGate();
+    if (!gateNow.ok) {
+      routeHint(gateNow.message, 'err');
+      toast(gateNow.message);
+      return;
+    }
+    required = requiredCheckpoints();
     var finalParts = parts;
     if (state.plan.snap && grid && grid.strict) {
       // 删除控制点、手绘采样跳过、旧草稿恢复，都可能留下"两端在路上、
@@ -2302,6 +2379,12 @@ function finishPlan() {
         return;
       }
       if (!planOpCurrent(token, campus)) return;
+      var gateAfter = checkpointGate();
+      if (!gateAfter.ok) {
+        routeHint(gateAfter.message, 'err');
+        toast(gateAfter.message);
+        return;
+      }
     }
     var merged = mergedInfo.points;
     // 不把打卡点精确坐标硬插进轨迹：打卡点经常落在建筑/水面格上，
@@ -2388,20 +2471,32 @@ function closeRoutePlanner() {
   state.plan.strokeBefore = null;
   state.plan.loading = false;
   state.plan.loadToken = null;
+  settleCheckpointLoading();
   setRouteLoading(false);
+  updateHint();
   $('routeView').classList.add('hidden');
 }
 
-async function fetchPlanCheckpoints(token, campus) {
+async function fetchPlanCheckpoints(token, campus, opts) {
   token = token == null ? newPlanOp() : token;
   campus = campus == null ? state.plan.campus : Number(campus);
+  var resetDraft = !(opts && opts.keepDraft);
   if (!planOpCurrent(token, campus)) return;
+  var userId = state.user && state.user.id;
+  if (!userId) return;
+  // 路线规划取点和上传前取点共用同一个序号：后发起的请求赢，
+  // 避免两条请求流程互相覆盖（服务器可能每次下发不同点）。
+  var fetchSeq = Checkpoints.beginFetch(state.plan);
   state.plan.loading = true;
+  state.plan.loadToken = token;
+  markCheckpointState('loading', '');
   setRouteLoading(true);
   routeHint('正在检查上传时段并获取本次随机打卡点…', '');
   try {
-    var r0 = await api(EP.checkRunAllow, { userId: state.user.id });
+    var r0 = await api(EP.checkRunAllow, { userId: userId });
     if (!planOpCurrent(token, campus)) return;
+    if (!Checkpoints.isCurrentFetch(state.plan, fetchSeq)) return;
+    if (!state.user || String(state.user.id) !== String(userId)) return;
     if (!apiOk(r0)) {
       routeHint('当前不在打卡时段：' + apiMsg(r0) + '。仍可继续在校园地图上绘制路线。', 'warn');
     }
@@ -2411,43 +2506,57 @@ async function fetchPlanCheckpoints(token, campus) {
       pointLat: center.lat,
       pointLng: center.lng,
       pointLong: center.lng,
-      userId: state.user.id
+      userId: userId
     });
     if (!planOpCurrent(token, campus)) return;
+    if (!Checkpoints.isCurrentFetch(state.plan, fetchSeq)) return;
+    if (!state.user || String(state.user.id) !== String(userId)) return;
     if (!apiOk(r)) throw new Error(apiMsg(r));
-    var list = Array.isArray(r.data) ? r.data : [];
+    // 格式不对时 normalize 返回 null，不能当成"本次没有打卡点"
+    var list = Checkpoints.normalize(r.data);
+    if (list === null) throw new Error('打卡点返回格式异常');
     // 写状态前再确认一次：请求期间可能已经切到另一个校区
     if (!planOpCurrent(token, campus)) return;
-    state.plan.checkpoints = list.map(function (p, i) {
-      return {
-        id: p.id != null ? p.id : i,
-        lat: Number(p.pointLat),
-        lng: Number(p.pointLong),
-        isPass: !!p.isPass
-      };
-    }).filter(function (p) { return Number.isFinite(p.lat) && Number.isFinite(p.lng); });
-    state.plan.parts = [];
-    resetPlanHistory();
+    state.plan.checkpoints = list;
+    if (resetDraft) {
+      state.plan.parts = [];
+      resetPlanHistory();
+    }
+    markCheckpointState(list.length ? 'ready' : 'empty',
+      list.length ? '' : '服务器本次没有下发打卡点');
     renderCheckpoints();
     renderRoute();
     savePlanCache();
-    if (!state.plan.checkpoints.length) {
-      routeHint('服务器本次没有下发打卡点，可以直接关闭后使用模拟轨迹；也可以在地图上画一条路线。', 'warn');
+    updateHint();
+    if (!list.length) {
+      routeHint('服务器本次没有下发打卡点。没有必过点就无法确认成绩有效，本次不能完成或上传。', 'err');
     } else {
-      routeHint('已获取 ' + state.plan.checkpoints.length + ' 个打卡点。按住地图画线，让线经过所有红点。', 'ok');
+      routeHint('已获取 ' + list.length + ' 个打卡点。按住地图画线，让线经过所有红点。', 'ok');
     }
   } catch (e) {
     if (!planOpCurrent(token, campus)) return;
+    if (!Checkpoints.isCurrentFetch(state.plan, fetchSeq)) return;
+    if (!state.user || String(state.user.id) !== String(userId)) return;
     state.plan.checkpoints = [];
-    state.plan.parts = [];
-    resetPlanHistory();
+    if (resetDraft) {
+      state.plan.parts = [];
+      resetPlanHistory();
+    }
+    markCheckpointState('error', e.message || '网络错误');
     renderCheckpoints();
     renderRoute();
-    routeHint('获取打卡点失败：' + (e.message || '网络错误') + '。仍可在地图上手绘路线，完成后按绘制长度上传。', 'err');
+    updateHint();
+    routeHint('获取打卡点失败：' + (e.message || '网络错误') +
+      '。没拿到打卡点就不能完成或上传，请重试。', 'err');
   } finally {
-    if (token === planOps.current()) {
+    if (state.plan.loadToken === token) {
       state.plan.loading = false;
+      state.plan.loadToken = null;
       setRouteLoading(false);
+      // 如果这次结果因为序号作废而没写状态，别把 loading 留给上传流程；
+      // 但只有仍是当前取点请求时才 settle，不能把后发起的请求状态顶掉。
+      if (Checkpoints.isCurrentFetch(state.plan, fetchSeq)) settleCheckpointLoading();
+      updateHint();
     }
   }
 }
@@ -2472,6 +2581,7 @@ async function openRoutePlanner() {
   if (campusChanged) {
     // 换了校区，旧校区的坐标、草稿、路网和异步结果全部作废
     state.plan.checkpoints = [];
+    markCheckpointState('idle', '');
     state.plan.parts = [];
     resetPlanHistory();
     state.plan.roadGrid = null;
@@ -2487,9 +2597,18 @@ async function openRoutePlanner() {
     initRouteMap(campus);          // 内部按 mapCampus 判断，校区变了就重建
     const cached = loadPlanCache();
     if (cached && Number(cached.campus) === campus) {
-      state.plan.checkpoints = cached.checkpoints.map((c) => ({
-        id: c.id, lat: Number(c.lat), lng: Number(c.lng), isPass: !!c.isPass
+      const cachedPoints = cached.checkpoints.map((c) => ({
+        id: c.id, lat: Number(c.lat), lng: Number(c.lng), isPass: Checkpoints.parseBool(c.isPass)
       })).filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng));
+      if (cached.checkpointState === 'ready') {
+        state.plan.checkpoints = cachedPoints;
+        markCheckpointState(cachedPoints.length ? 'ready' : 'idle',
+          cachedPoints.length ? '' : (cached.checkpointError || ''));
+      } else {
+        // 旧缓存没有 checkpointDate / 已跨天：不能直接显示成今天的点
+        state.plan.checkpoints = [];
+        markCheckpointState('idle', cached.checkpointError || '');
+      }
       state.plan.parts = Geo.cloneParts(cached.draft.parts);
       resetPlanHistory();
       if (cached.draft.snap === false) {
@@ -2498,10 +2617,13 @@ async function openRoutePlanner() {
       }
       renderCheckpoints();
       renderRoute();
-      if (state.plan.checkpoints.length || !planIsEmpty()) {
+      updateHint();
+      if (state.plan.checkpointState === 'ready') {
         routeHint('已恢复上次没画完的草稿，继续画或点「完成」。', 'ok');
       } else {
-        await fetchPlanCheckpoints(token, campus);
+        // 草稿还在但打卡点没拿到（旧缓存/上次失败）：保留草稿，只补取点，
+        // 不能因为草稿存在就跳过取点、让后面的「完成」误以为没有必过点。
+        await fetchPlanCheckpoints(token, campus, { keepDraft: !planIsEmpty() });
       }
     } else {
       state.plan.parts = [];
@@ -2521,7 +2643,9 @@ async function openRoutePlanner() {
       if (!grid) {
         routeHint('校准路网加载失败，画线不会吸附道路；可以继续手绘，或检查 map/roads.json。', 'warn');
       } else {
-        routeHint('校准路网已就绪，按住地图开始画。', 'ok');
+        const gate = checkpointGate();
+        if (!gate.ok) routeHint(gate.message, 'err');
+        else routeHint('校准路网已就绪，按住地图开始画。', 'ok');
       }
     } finally {
       // 不能只看 op 序号：自动经过会领新序号，旧序号在这里永远对不上，
@@ -2578,8 +2702,13 @@ function restorePlannedRoute() {
   if ($('campus').value !== String(campus)) $('campus').value = String(campus);
   state.plan.campus = campus;
   state.plan.checkpoints = (cached.checkpoints || []).map((c) => ({
-    id: c.id, lat: Number(c.lat), lng: Number(c.lng), isPass: !!c.isPass
+    id: c.id, lat: Number(c.lat), lng: Number(c.lng), isPass: Checkpoints.parseBool(c.isPass)
   })).filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng));
+  if (cached.checkpointState !== 'ready') {
+    state.plan.checkpoints = [];
+  }
+  markCheckpointState(state.plan.checkpoints.length ? 'ready' : 'idle',
+    state.plan.checkpoints.length ? '' : (cached.checkpointError || ''));
 
   const flat = Geo.flattenParts(cached.applied.parts);
   if (flat.length < 2) return;
@@ -3074,6 +3203,10 @@ async function doLogin() {
     const r = await api(EP.login, { userCode: account, userCardNo: password });
     if (!apiOk(r)) throw new Error(apiMsg(r));
     if (!r.data || !r.data.id) throw new Error('登录返回数据异常');
+    // 新账号开始：旧账号的上传取点请求全部作废，打卡点状态清空
+    Checkpoints.invalidateFetch(state.plan);
+    state.plan.checkpoints = [];
+    markCheckpointState('idle', '');
     state.user = r.data;
     state.formReady = false;
     state.records = [];
@@ -3098,9 +3231,68 @@ async function doLogin() {
   }
 }
 
+async function loadCheckpointsForUpload() {
+  if (!state.user) return false;
+  var campus = Number($('campus').value) || 1;
+  var userId = state.user.id;
+  var seq = Checkpoints.beginFetch(state.plan);
+  var center = CAMPUS[campus] || CAMPUS[1];
+  markCheckpointState('loading', '');
+  try {
+    var r = await api(EP.queryPoint, {
+      campus: campus,
+      pointLat: center.lat,
+      pointLng: center.lng,
+      pointLong: center.lng,
+      userId: userId
+    });
+    // 请求期间换账号/换校区/又发了一次取点：旧结果一律不写状态
+    if (!Checkpoints.isCurrentFetch(state.plan, seq)) return false;
+    if (!state.user || String(state.user.id) !== String(userId)) return false;
+    if (Number($('campus').value) !== campus) return false;
+    if (!apiOk(r)) throw new Error(apiMsg(r));
+    var list = Checkpoints.normalize(r.data);
+    if (list === null) throw new Error('打卡点返回格式异常');
+    state.plan.campus = campus;
+    state.plan.checkpoints = list;
+    markCheckpointState(list.length ? 'ready' : 'empty',
+      list.length ? '' : '服务器本次没有下发打卡点');
+    updateHint();
+    return list.length > 0;
+  } catch (e) {
+    // 旧请求失败也不能清掉新账号/新校区刚取到的点
+    if (!Checkpoints.isCurrentFetch(state.plan, seq)) return false;
+    if (!state.user || String(state.user.id) !== String(userId)) return false;
+    if (Number($('campus').value) !== campus) return false;
+    state.plan.checkpoints = [];
+    markCheckpointState('error', e.message || '网络错误');
+    updateHint();
+    return false;
+  }
+}
+
+/* 上传前必须确认"打卡点是真的拿到了"，而不是"列表恰好为空"。
+   未取过/上次失败/明确为空时，这里重试一次；仍然拿不到就拒绝上传。 */
+async function ensureCheckpointsForUpload() {
+  var gate = checkpointGate();
+  if (gate.ok) return true;
+  if (state.plan.checkpointState === 'loading') {
+    toast(gate.message);
+    return false;
+  }
+  var ok = await loadCheckpointsForUpload();
+  if (!ok) {
+    toast(checkpointGate().message);
+    return false;
+  }
+  return true;
+}
+
 async function doUpload() {
   if (state.busy) return;
   if (!state.user) return;
+  const uploadUserId = state.user.id;
+  const uploadCampus = Number($('campus').value) || 1;
   if (todayUploadCount() >= cfg().dayCntUp) {
     await showDayLockModal();
     return;
@@ -3111,6 +3303,28 @@ async function doUpload() {
   const errors = data.issues.filter((i) => i.level === 'error');
   if (errors.length) {
     toast(errors[0].text);
+    return;
+  }
+  // 打卡点没拿到时 computeIssues 看不出来（列表是空的），必须在这里单独拦。
+  if (!(await ensureCheckpointsForUpload())) return;
+  const checkTrack = currentTrack();
+  if (!checkTrack.points || checkTrack.points.length < 2) {
+    toast('轨迹生成失败，请检查公里数');
+    return;
+  }
+  const missing = Checkpoints.missing(state.plan.checkpoints, checkTrack.points, 20);
+  if (missing.length) {
+    const label = state.trackMode === 'plan' ? '手绘路线' :
+      (state.trackMode === 'real' ? '真实轨迹' : '模拟轨迹');
+    toast(label + '还有 ' + missing.length + ' 个打卡点没经过，不能上传');
+    return;
+  }
+  if (!state.user || String(state.user.id) !== String(uploadUserId)) {
+    toast('账号已切换，本次上传已取消');
+    return;
+  }
+  if (Number($('campus').value) !== uploadCampus) {
+    toast('校区已切换，本次上传已取消');
     return;
   }
   const warns = data.issues.filter((i) => i.level === 'warn');
@@ -3124,7 +3338,7 @@ async function doUpload() {
   try {
     let fresh;
     try {
-      fresh = await api(EP.runList, { pageNo: 1, pageSize: 20, userId: state.user.id });
+      fresh = await api(EP.runList, { pageNo: 1, pageSize: 20, userId: uploadUserId });
     } catch (e) {
       const err = new Error('无法确认今日上传次数，为避免重复上传已取消：' + (e.message || '网络错误'));
       err.cancelled = true;
@@ -3132,6 +3346,16 @@ async function doUpload() {
     }
     if (!apiOk(fresh)) {
       const err = new Error('无法确认今日上传次数（' + apiMsg(fresh) + '），为避免重复上传已取消');
+      err.cancelled = true;
+      throw err;
+    }
+    if (!state.user || String(state.user.id) !== String(uploadUserId)) {
+      const err = new Error('账号已切换，已取消上传');
+      err.cancelled = true;
+      throw err;
+    }
+    if (Number($('campus').value) !== uploadCampus) {
+      const err = new Error('校区已切换，已取消上传');
       err.cancelled = true;
       throw err;
     }
@@ -3145,12 +3369,23 @@ async function doUpload() {
       throw err;
     }
 
-    const allow = await api(EP.checkRunAllow, { userId: state.user.id });
+    const allow = await api(EP.checkRunAllow, { userId: uploadUserId });
     if (!apiOk(allow)) throw new Error('服务器拒绝：' + apiMsg(allow));
+    if (!state.user || String(state.user.id) !== String(uploadUserId)) {
+      throw new Error('账号已切换，已取消上传');
+    }
+    if (Number($('campus').value) !== uploadCampus) {
+      throw new Error('校区已切换，已取消上传');
+    }
 
     const track = currentTrack();
     const points = track.points;
     if (!points || points.length < 2) throw new Error('轨迹生成失败，请检查公里数');
+    // 最后一次坐标检查：网络请求期间状态可能变化，必须用真正要提交的 points 再验一次。
+    var gateNow = checkpointGate();
+    if (!gateNow.ok) throw new Error(gateNow.message);
+    var missingNow = Checkpoints.missing(state.plan.checkpoints, points, 20);
+    if (missingNow.length) throw new Error('当前轨迹还有 ' + missingNow.length + ' 个打卡点没经过，已取消上传');
     // 上报用轨迹自己的真实弧长：填的里程、画的线、上报长度三者一致，
     // 否则服务器侧"长度与轨迹不匹配"本身就是异常特征
     const totalLength = Math.round(track.meters || data.meters);
@@ -3159,19 +3394,22 @@ async function doUpload() {
     const start = new Date(end.getTime() - data.secs * 1000);
     const body = {
       beginTime: fmtDT(start),
-      campus: Number($('campus').value),
+      campus: uploadCampus,
       endTime: fmtDT(end),
       markList: markListJson(points),
       totalLength: totalLength,
       totalTime: data.secs,
-      userId: state.user.id
+      userId: uploadUserId
     };
     const r = await api(EP.addRunInfo, body);
     if (!apiOk(r)) throw new Error(apiMsg(r));
-    markUploadedToday();
+    if (!state.user || String(state.user.id) !== String(uploadUserId)) {
+      throw new Error('账号已切换，上传结果请到原账号查看');
+    }
+    markUploadedToday(uploadUserId);
 
     await modal('上传成功', [
-      '里程：' + (totalLength / 1000).toFixed(2) + ' 公里',
+      '里程：' + (totalLength / 1000).toFixed(2) + ' 公里（' + totalLength + ' 米）',
       '用时：' + fmtDuration(data.secs),
       '配速：' + fmtPace(Math.round(data.secs / ((totalLength / 1000) || 1))) + ' /公里',
       '轨迹点：' + points.length + ' 个',
@@ -3334,6 +3572,8 @@ async function doLogout() {
     state.plan.map = null;
   }
   state.plan.checkpoints = [];
+  Checkpoints.invalidateFetch(state.plan);
+  markCheckpointState('idle', '');
   state.plan.parts = [];
   resetPlanHistory();
   state.plannedRoute = null;
@@ -3499,6 +3739,8 @@ function bindEvents() {
     if (state.plannedRoute) clearPlannedRoute(false);
     // 换校区后旧校区的打卡点、草稿、路网全部作废
     state.plan.checkpoints = [];
+    Checkpoints.invalidateFetch(state.plan);
+    markCheckpointState('idle', '');
     state.plan.parts = [];
     resetPlanHistory();
     state.plan.roadGrid = null;

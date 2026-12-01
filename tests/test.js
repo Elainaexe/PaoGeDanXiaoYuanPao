@@ -3,6 +3,7 @@
 'use strict';
 
 require('../js/geo.js');
+require('../js/checkpoints.js');
 require('../js/track.js');
 require('../js/plan-edit.js');
 require('../js/plan-op.js');
@@ -14,6 +15,7 @@ const fs = require('fs');
 const nodePath = require('path');
 
 const Geo = globalThis.Geo;
+const Checkpoints = globalThis.Checkpoints;
 const Track = globalThis.Track;
 const PlanEdit = globalThis.PlanEdit;
 const PlanOp = globalThis.PlanOp;
@@ -517,6 +519,128 @@ console.log('\n== 真实校准路网文件 ==');
       ok(!!fromCenter, '东校区底图中心能走进校园核心', fromCenter ? fromCenter.length : 0);
     }
   });
+}
+
+console.log('\n== 打卡点状态：失败/为空不能伪装成"没有必过点" ==');
+{
+  function plan(st, list, err) {
+    return { checkpointState: st, checkpoints: list || [], checkpointError: err || '' };
+  }
+  ok(!Checkpoints.status(plan('idle')).ok, '从没取过点：不允许提交');
+  ok(!Checkpoints.status(plan('loading')).ok, '正在取点：不允许提交');
+  ok(!Checkpoints.status(plan('error', [], 'timeout')).ok, '取点失败：不允许提交');
+  ok(/timeout/.test(Checkpoints.status(plan('error', [], 'timeout')).message), '失败原因会显示出来');
+  ok(!Checkpoints.status(plan('empty')).ok, '服务器明确返回空列表：不允许提交');
+  ok(!Checkpoints.status(plan('ready', [])).ok, 'ready 但列表为空：按空处理');
+  var ready = plan('ready', [{ lat: 36.8, lng: 118.0, isPass: false }]);
+  ok(Checkpoints.status(ready).ok, '拿到了非空列表：允许提交');
+
+  ok(Checkpoints.normalize(null) === null, 'null 不是空列表，是格式错误');
+  ok(Checkpoints.normalize({}) === null, '对象不是数组，是格式错误');
+  ok(Checkpoints.normalize([]).length === 0, '空数组才是真正的空列表');
+  ok(Checkpoints.normalize([{ pointLat: 'x', pointLong: 'y' }]) === null, '坐标全解析失败按格式错误');
+  ok(Checkpoints.normalize([
+    { pointLat: 36.8, pointLong: 118.0 },
+    { pointLat: 'bad', pointLong: 118.01 }
+  ]) === null, '三个点里有一个坐标坏掉，整次取点判异常（不能只验剩下两个）');
+  ok(Checkpoints.parseBool('0') === false && Checkpoints.parseBool(0) === false &&
+     Checkpoints.parseBool('false') === false, 'isPass 的 "0"/0/"false" 都按未通过');
+  ok(Checkpoints.parseBool('1') === true && Checkpoints.parseBool(1) === true &&
+     Checkpoints.parseBool('true') === true, 'isPass 的 1/"1"/"true" 按已通过');
+  var passFlags = Checkpoints.normalize([
+    { pointLat: 36.8, pointLong: 118.0, isPass: '0' },
+    { pointLat: 36.81, pointLong: 118.01, isPass: '1' }
+  ]);
+  ok(passFlags[0].isPass === false && passFlags[1].isPass === true,
+    '字符串 isPass 按明确值解析，不能把 "0" 当真');
+  ok(Checkpoints.required(passFlags).length === 1, '"0" 的点仍算必过点', Checkpoints.required(passFlags).length);
+
+  ok(Checkpoints.normalize([{ pointLat: '', pointLong: 118.0 }]) === null, '空字符串纬度不能变成 0');
+  ok(Checkpoints.normalize([{ pointLat: '  ', pointLong: 118.0 }]) === null, '纯空白纬度不能变成 0');
+  ok(Checkpoints.normalize([{ pointLat: 91, pointLong: 118.0 }]) === null, '纬度超出 90 判格式错误');
+  ok(Checkpoints.normalize([{ pointLat: 36.8, pointLong: 181 }]) === null, '经度超出 180 判格式错误');
+  ok(Checkpoints.normalize([{ pointLat: true, pointLong: 118.0 }]) === null, '布尔坐标判格式错误');
+  ok(Checkpoints.normalize([{ pointLat: 0, pointLong: 0 }]).length === 1, '真实 (0,0) 是合法坐标');
+  ok(Checkpoints.normalize([{ pointLat: -90, pointLong: 180 }]).length === 1, '±90 / ±180 边界值合法');
+  ok(Checkpoints.normalize([{ pointLat: '36.8', pointLong: '118.0' }]).length === 1, '数字字符串坐标仍兼容');
+
+  // 两条取点流程共用序号：后发起的赢，旧请求无论先回还是后回都不能写状态
+  var racePlan = { checkpointFetchSeq: 0 };
+  var oldReq = Checkpoints.beginFetch(racePlan);
+  var newReq = Checkpoints.beginFetch(racePlan);
+  ok(!Checkpoints.isCurrentFetch(racePlan, oldReq) && Checkpoints.isCurrentFetch(racePlan, newReq),
+    '新请求发起后，旧请求立即失效');
+  var committed = [];
+  function commit(seq, value) {
+    if (!Checkpoints.isCurrentFetch(racePlan, seq)) return false;
+    committed.push(value);
+    return true;
+  }
+  ok(commit(oldReq, 'old-first') === false, '旧请求先返回：不能覆盖新请求');
+  ok(commit(newReq, 'new') === true, '新请求返回：正常写入');
+  ok(commit(oldReq, 'old-late') === false, '旧请求后返回：仍然不能覆盖');
+  ok(committed.length === 1 && committed[0] === 'new', '最终只保留新请求结果', JSON.stringify(committed));
+  Checkpoints.invalidateFetch(racePlan);
+  ok(!Checkpoints.isCurrentFetch(racePlan, newReq), '换账号/校区后当前请求也作废');
+  var norm = Checkpoints.normalize([
+    { id: 7, pointLat: 36.8, pointLong: 118.0, isPass: false },
+    { lat: 36.81, lng: 118.01, isPass: true }
+  ]);
+  ok(norm.length === 2 && norm[0].lat === 36.8 && norm[1].lng === 118.01, '兼容 pointLat/pointLong 和 lat/lng',
+    JSON.stringify(norm));
+
+  var cp = { lat: 36.8095, lng: 117.997 };
+  var nearTrack = [{ lat: 36.8095, lng: 117.99705 }, { lat: 36.8095 + 1e-5, lng: 117.99705 }];
+  var farTrack = [{ lat: 36.82, lng: 118.02 }, { lat: 36.8201, lng: 118.0201 }];
+  ok(Checkpoints.missing([cp], nearTrack, 20).length === 0, '20 米内的打卡点算经过');
+  ok(Checkpoints.missing([cp], farTrack, 20).length === 1, '20 米外的打卡点算漏点');
+  ok(Checkpoints.missing([{ lat: cp.lat, lng: cp.lng, isPass: true }], farTrack, 20).length === 0,
+    'isPass 的点不参与必过校验');
+
+  var freshPlan = {
+    checkpointState: 'ready',
+    checkpointDate: '2026-12-01',
+    checkpoints: [{ lat: 36.8, lng: 118.0 }]
+  };
+  ok(Checkpoints.isFresh(freshPlan, '2026-12-01'), '当天取的点算 fresh');
+  ok(!Checkpoints.isFresh(freshPlan, '2026-12-02'), '跨天后旧点不算 fresh');
+  ok(!Checkpoints.isFresh({ checkpointState: 'ready', checkpointDate: '', checkpoints: freshPlan.checkpoints }, '2026-12-01'),
+    '没有 checkpointDate 的旧缓存不算 fresh');
+  ok(!Checkpoints.isFresh({ checkpointState: 'ready', checkpointDate: '2026-12-01', checkpoints: [] }, '2026-12-01'),
+    'ready 但空列表不算 fresh');
+
+  var loadingWithOld = {
+    checkpointState: 'loading',
+    checkpointDate: '2026-12-01',
+    checkpointError: '',
+    checkpoints: [{ lat: 36.8, lng: 118.0 }]
+  };
+  ok(Checkpoints.settle(loadingWithOld, '2026-12-01') === true &&
+     loadingWithOld.checkpointState === 'ready',
+    '关闭地图时，当天旧点能退回 ready，不卡 loading');
+  var loadingEmpty = {
+    checkpointState: 'loading',
+    checkpointDate: '2026-12-01',
+    checkpointError: '',
+    checkpoints: []
+  };
+  ok(Checkpoints.settle(loadingEmpty, '2026-12-01') === false &&
+     loadingEmpty.checkpointState === 'idle',
+    '关闭地图且没有旧点时，loading 回 idle');
+  var loadingOldDay = {
+    checkpointState: 'loading',
+    checkpointDate: '2026-11-30',
+    checkpointError: '',
+    checkpoints: [{ lat: 36.8, lng: 118.0 }]
+  };
+  ok(Checkpoints.settle(loadingOldDay, '2026-12-01') === false &&
+     loadingOldDay.checkpointState === 'idle',
+    '关闭地图时，昨天的旧点不能退回 ready');
+
+  // 模拟轨迹默认绕校区中心闭环，不会自动经过远处随机点；上传前必须能判出来。
+  var simPoints = Track.buildSimTrack({ lat: 36.8095, lng: 117.997 }, 3000, 1200, 12345);
+  var simMissing = Checkpoints.missing([{ lat: 36.82, lng: 118.02 }], simPoints, 20);
+  ok(simMissing.length === 1, '模拟轨迹远离打卡点时会被判漏点', simMissing.length);
 }
 
 console.log('\n== 结果 ==');

@@ -1,4 +1,4 @@
-const CACHE = 'dickontop-v22';
+const CACHE = 'dickontop-v26';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
   './icons/apple-touch-icon-v22.png',
   './icons/favicon-64-v22.png',
   './js/geo.js',
+  './js/checkpoints.js',
   './js/plan-edit.js',
   './js/plan-op.js',
   './js/api-policy.js',
